@@ -11,6 +11,7 @@ import {
   sign,
 } from "@/components/ui";
 import { DeathRollEntry, RollCalculator, type RollOption } from "@/components/roll-entry";
+import { PrintButton } from "@/components/print-button";
 import {
   DeathSaves,
   HitDieRow,
@@ -91,15 +92,17 @@ export function CharacterSheet({
               {[c.species, classLine, c.background].filter(Boolean).join(" · ")}
             </p>
           </div>
-          {canEdit ? (
-            <Link
-              href={`/scheda/${id}/modifica`}
-              data-print="hide"
-              className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
-            >
-              Modifica
-            </Link>
-          ) : null}
+          <div className="flex shrink-0 gap-2" data-print="hide">
+            <PrintButton />
+            {canEdit ? (
+              <Link
+                href={`/scheda/${id}/modifica`}
+                className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+              >
+                Modifica
+              </Link>
+            ) : null}
+          </div>
         </div>
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
           <Meta label="Livello" value={totalLevel(c)} />
@@ -134,8 +137,9 @@ export function CharacterSheet({
             </div>
           </Section>
 
-          {/* I dadi li tira il tavolo: qui si dichiara il numero e si leggono le conseguenze. */}
-          <Section title="Tiro" aside="dado a mano, conti automatici">
+          {/* I dadi li tira il tavolo: qui si dichiara il numero e si leggono le
+              conseguenze. Su carta non serve a niente, quindi non si stampa. */}
+          <Section title="Tiro" aside="dado a mano, conti automatici" className="[&]:print:hidden">
             <RollCalculator options={rollOptions} />
           </Section>
 

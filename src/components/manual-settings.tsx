@@ -30,10 +30,12 @@ export function ImpostazioniManuale({
   );
 
   return (
-    <details className="avoid-break border-t-2 border-rule-strong pt-3" data-print="hide">
-      <summary className="label-caps cursor-pointer list-none text-ink [&::-webkit-details-marker]:hidden">
-        Indice e impostazioni · {voci} {voci === 1 ? "voce" : "voci"} ▸
-      </summary>
+    // Sezione aperta, non un pannello da scoprire: rimuovere un manuale o
+    // sistemarne l'indice sono le due cose che il DM viene qui a fare.
+    <section className="avoid-break border-t-2 border-rule-strong pt-3" data-print="hide">
+      <h2 className="label-caps text-ink">
+        Indice e impostazioni · {voci} {voci === 1 ? "voce" : "voci"}
+      </h2>
 
       <form action={azione} className="mt-4 flex flex-col gap-4">
         <label className="flex flex-col gap-1.5">
@@ -113,24 +115,28 @@ export function ImpostazioniManuale({
         </div>
       </form>
 
-      {/* Sotto un secondo sportello: la rimozione non deve stare a un tap di distanza. */}
-      <details className="mt-6 border-t border-rule pt-3">
-        <summary className="label-caps cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-          Rimuovi il manuale ▸
-        </summary>
-        <form action={eliminaManuale.bind(null, id)} className="mt-3 flex flex-col gap-2">
-          <p className="max-w-[60ch] text-[0.875rem] text-ink-muted">
-            Sparisce dallo scaffale, indice compreso. Se il PDF era caricato qui, viene cancellato
-            anche il file.
-          </p>
-          <button
-            type="submit"
-            className="min-h-12 self-start rounded-md border border-danger px-4 text-[0.9375rem] font-semibold text-danger transition-colors duration-150 hover:bg-danger hover:text-on-accent"
-          >
-            Rimuovi definitivamente
-          </button>
-        </form>
-      </details>
-    </details>
+      {/* Bottone visibile, non un secondo sportello da scoprire. La conferma la
+          chiede il browser: è una cancellazione, non deve partire per sbaglio. */}
+      <form
+        action={eliminaManuale.bind(null, id)}
+        onSubmit={(e) => {
+          if (!confirm(`Rimuovere «${titolo}»? Sparisce dallo scaffale con il suo indice.`)) {
+            e.preventDefault();
+          }
+        }}
+        className="mt-6 flex flex-wrap items-center gap-3 border-t border-rule pt-3"
+      >
+        <button
+          type="submit"
+          className="min-h-12 rounded-md border border-danger px-4 text-[0.9375rem] font-semibold text-danger transition-colors duration-150 hover:bg-danger hover:text-on-accent"
+        >
+          Rimuovi il manuale
+        </button>
+        <p className="max-w-[52ch] text-[0.8125rem] text-ink-muted">
+          Sparisce dallo scaffale, indice compreso. Se il PDF era caricato qui, viene cancellato
+          anche il file.
+        </p>
+      </form>
+    </section>
   );
 }
