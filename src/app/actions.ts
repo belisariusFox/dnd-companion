@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { emptyCharacter, type Character } from "@/game/character.ts";
+import { maxHp } from "@/game/rules.ts";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -46,7 +47,9 @@ export async function creaPersonaggio(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const character = { ...emptyCharacter(crypto.randomUUID(), name), name };
+  // Un personaggio nuovo nasce con i PF pieni, non a zero: 0/10 lo mostrerebbe "a terra".
+  const base = { ...emptyCharacter(crypto.randomUUID(), name), name };
+  const character: Character = { ...base, hp: { ...base.hp, current: maxHp(base).value } };
   const { data, error } = await supabase
     .from("characters")
     .insert({ owner_id: user.id, name, data: character })
