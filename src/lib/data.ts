@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { Character } from "@/game/character.ts";
+import { parseCombatants, type Encounter } from "@/game/encounter.ts";
 
 export type Member = { user_id: string; display_name: string; role: "dm" | "player" };
 
@@ -61,6 +62,24 @@ export const listMonsters = cache(async (): Promise<CharacterRow[]> => {
 
   if (error) throw new Error(`Lettura PNG fallita: ${error.message}`);
   return data ?? [];
+});
+
+/**
+ * Lo scontro in corso. Uno solo alla volta, garantito dall'indice parziale sulla
+ * tabella: qui basta prendere quello attivo.
+ */
+export const activeEncounter = cache(async (): Promise<Encounter | null> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("encounters")
+    .select("id, name, active, round, turn, combatants")
+    .eq("active", true)
+    .maybeSingle();
+
+  if (error) throw new Error(`Lettura scontro fallita: ${error.message}`);
+  if (!data) return null;
+
+  return { ...data, combatants: parseCombatants(data.combatants) };
 });
 
 export const getCharacter = cache(async (id: string): Promise<CharacterRow | null> => {

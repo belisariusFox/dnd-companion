@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AggiungiManuale } from "@/components/manual-add";
+import { WikiSearch } from "@/components/wiki-search";
 import { currentMember } from "@/lib/data";
 import { parseToc } from "@/lib/manual-index";
 import { listManuals } from "@/lib/manuals";
@@ -23,6 +24,12 @@ export default async function ManualiPage() {
           PDF consultabili al tavolo, con l&apos;indice che salta alla pagina.
         </p>
       </header>
+
+      {/* Consultazione esterna: quello che non sta nei PDF sullo scaffale. */}
+      <section className="mb-8 border-t-2 border-rule-strong pt-3">
+        <h2 className="label-caps mb-3 text-ink">Wiki esterno</h2>
+        <WikiSearch />
+      </section>
 
       {manuali.length === 0 ? (
         <div className="border-t-2 border-rule-strong pt-4">

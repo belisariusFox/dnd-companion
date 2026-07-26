@@ -4,12 +4,18 @@ import { Realtime } from "@/components/realtime";
 import { ConditionToggles, HpStepper } from "@/components/table-controls";
 import { ConditionPill, sign } from "@/components/ui";
 import { CLASSES } from "@/game/data.ts";
+import { activeCombatant } from "@/game/encounter.ts";
 import { armorClass, initiative, maxHp, passivePerception, totalLevel } from "@/game/rules.ts";
-import { currentMember, listCharacters } from "@/lib/data";
+import { activeEncounter, currentMember, listCharacters } from "@/lib/data";
 
 export default async function PartyPage() {
-  const [member, characters] = await Promise.all([currentMember(), listCharacters()]);
+  const [member, characters, scontro] = await Promise.all([
+    currentMember(),
+    listCharacters(),
+    activeEncounter(),
+  ]);
   const isDm = member?.role === "dm";
+  const diTurno = scontro ? activeCombatant(scontro) : null;
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-6">
@@ -21,6 +27,17 @@ export default async function PartyPage() {
           <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Party</h1>
         </div>
         <div className="flex items-center gap-2" data-print="hide">
+          {/* Quando c'è uno scontro il collegamento dice già di chi è il turno. */}
+          <Link
+            href="/combattimento"
+            className={`flex min-h-11 items-center rounded-md px-3 text-[0.875rem] font-semibold transition-colors duration-150 ${
+              scontro
+                ? "bg-accent text-on-accent"
+                : "border border-rule-strong hover:border-accent hover:text-accent"
+            }`}
+          >
+            {diTurno ? `Turno: ${diTurno.name}` : scontro ? "Combattimento in corso" : "Combattimento"}
+          </Link>
           <Link
             href="/manuali"
             className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"

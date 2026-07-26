@@ -26,7 +26,17 @@ import {
   type SkillId,
   type SpeciesId,
 } from "@/game/data.ts";
-import { maxHp } from "@/game/rules.ts";
+import {
+  activeCombatant,
+  advance,
+  parseCombatants,
+  removeCombatant,
+  rewind,
+  sortByInitiative,
+  type Combatant,
+  type Encounter,
+} from "@/game/encounter.ts";
+import { abilityMod, armorClass, maxHp } from "@/game/rules.ts";
 import { BUCKET_MANUALI } from "@/lib/storage";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -241,6 +251,149 @@ function splitLines(fd: FormData, name: string): string[] {
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+// --- Combattimento --------------------------------------------------------
+
+/**
+ * Tutte le azioni sullo scontro sono riservate al DM dalla RLS: qui non si
+ * ricontrolla il ruolo, si lascia parlare il database.
+ */
+
+/** d20 onesto: `Math.random` basterebbe, ma per un tiro di dado tanto vale usare l'entropia buona. */
+function d20(): number {
+  return (crypto.getRandomValues(new Uint32Array(1))[0] % 20) + 1;
+}
+
+async function readEncounter(id: string): Promise<Encounter> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("encounters")
+    .select("id, name, active, round, turn, combatants")
+    .eq("id", id)
+    .single();
+
+  if (error) throw new Error(`Lettura scontro fallita: ${error.message}`);
+  return { ...data, combatants: parseCombatants(data.combatants) };
+}
+
+async function writeEncounter(id: string, patch: Record<string, unknown>) {
+  const supabase = await supabaseServer();
+  const { error } = await supabase
+    .from("encounters")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq("id", id);
+
+  if (error) throw new Error(`Aggiornamento scontro fallito: ${error.message}`);
+  revalidatePath("/combattimento");
+  revalidatePath("/");
+}
+
+/**
+ * Apre uno scontro con i combattenti scelti. I PG partono a 0 e il DM scrive
+ * quello che hanno tirato; ai PNG tira lui, che è la parte noiosa.
+ */
+export async function avviaScontro(formData: FormData) {
+  const supabase = await supabaseServer();
+  const ids = formData.getAll("combattente").map(String).filter(Boolean);
+  if (ids.length === 0) return;
+
+  const { data: rows, error: readError } = await supabase
+    .from("characters")
+    .select("id, name, kind, data")
+    .in("id", ids);
+  if (readError) throw new Error(`Lettura combattenti fallita: ${readError.message}`);
+
+  const combatants: Combatant[] = (rows ?? []).map((row) => {
+    const c = row.data as Character;
+    const dex = abilityMod(c.abilities.des);
+    return {
+      id: crypto.randomUUID(),
+      name: c.name || row.name,
+      // I mostri li tira il DM una volta sola; i giocatori dettano il loro numero.
+      initiative: row.kind === "png" ? d20() + dex : 0,
+      kind: row.kind === "png" ? "png" : "pg",
+      characterId: row.id,
+      ac: armorClass(c).value,
+    };
+  });
+
+  // Un solo scontro attivo: lo garantisce l'indice, ma va chiuso prima di aprirne un altro.
+  await supabase.from("encounters").update({ active: false }).eq("active", true);
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // Nessun `select`: la pagina rilegge lo scontro attivo, l'id qui non serve.
+  const { error } = await supabase.from("encounters").insert({
+    name: String(formData.get("nome") ?? "").trim() || "Combattimento",
+    combatants: sortByInitiative(combatants),
+    created_by: user?.id ?? null,
+  });
+
+  if (error) throw new Error(`Apertura scontro fallita: ${error.message}`);
+  revalidatePath("/combattimento");
+  revalidatePath("/");
+  redirect("/combattimento");
+}
+
+/** Iniziativa scritta a mano: cambia il numero e riordina la fila. */
+export async function impostaIniziativa(id: string, combatantId: string, value: number) {
+  const e = await readEncounter(id);
+  const attivo = activeCombatant(e);
+
+  const combatants = sortByInitiative(
+    e.combatants.map((c) =>
+      c.id === combatantId ? { ...c, initiative: Math.trunc(value) } : c,
+    ),
+  );
+
+  // Riordinare sposta le posizioni: il turno segue la persona, non l'indice.
+  const turn = attivo ? combatants.findIndex((c) => c.id === attivo.id) : e.turn;
+  await writeEncounter(id, { combatants, turn });
+}
+
+export async function avanzaTurno(id: string) {
+  const e = await readEncounter(id);
+  await writeEncounter(id, advance(e));
+}
+
+export async function indietroTurno(id: string) {
+  const e = await readEncounter(id);
+  await writeEncounter(id, rewind(e));
+}
+
+export async function rimuoviCombattente(id: string, combatantId: string) {
+  const e = await readEncounter(id);
+  await writeEncounter(id, removeCombatant(e, combatantId));
+}
+
+/** Aggiunge un mostro senza scheda: nome, iniziativa e, se serve, PF e CA. */
+export async function aggiungiCombattente(id: string, formData: FormData) {
+  const e = await readEncounter(id);
+  const name = String(formData.get("nome") ?? "").trim();
+  if (!name) return;
+
+  const hp = Number(formData.get("pf")) || 0;
+  const nuovo: Combatant = {
+    id: crypto.randomUUID(),
+    name,
+    initiative: Math.trunc(Number(formData.get("iniziativa")) || 0),
+    kind: "png",
+    ...(hp > 0 ? { hp, maxHp: hp } : {}),
+  };
+
+  const attivo = activeCombatant(e);
+  const combatants = sortByInitiative([...e.combatants, nuovo]);
+  const turn = attivo ? combatants.findIndex((c) => c.id === attivo.id) : e.turn;
+
+  await writeEncounter(id, { combatants, turn });
+}
+
+export async function terminaScontro(id: string) {
+  await writeEncounter(id, { active: false });
+  redirect("/");
 }
 
 /**
