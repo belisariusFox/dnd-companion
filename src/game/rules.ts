@@ -51,31 +51,59 @@ export function exhaustionPenalty(c: Character): number {
   return c.exhaustion * EXHAUSTION_D20_PENALTY_PER_LEVEL;
 }
 
+/**
+ * Quali caratteristiche entrano nella Classe Armatura.
+ *
+ * `primary` sostituisce la Destrezza: serve a capacità come Iron Chin del
+ * Pugilist, che usa la Costituzione sopra un'armatura leggera.
+ * `extra` è la seconda caratteristica delle Difese senza Armatura, e vale solo
+ * a torso nudo. Le schede vecchie portano ancora `unarmoredDefense`: si legge
+ * quella finché non vengono risalvate.
+ */
+export function acAbilities(c: Character): {
+  primary: Ability;
+  extra: Ability | null;
+  extraNoShield: boolean;
+} {
+  if (c.acAbility || c.acExtraAbility !== undefined) {
+    return {
+      primary: c.acAbility ?? "des",
+      extra: c.acExtraAbility ?? null,
+      extraNoShield: c.acExtraNoShield ?? false,
+    };
+  }
+  if (c.unarmoredDefense === "barbaro") return { primary: "des", extra: "cos", extraNoShield: false };
+  if (c.unarmoredDefense === "monaco") return { primary: "des", extra: "sag", extraNoShield: true };
+  return { primary: "des", extra: null, extraNoShield: false };
+}
+
 export function armorClass(c: Character): Derived {
-  const dex = abilityMod(c.abilities.des);
+  const { primary, extra, extraNoShield } = acAbilities(c);
+  const primaryMod = abilityMod(c.abilities[primary]);
+  const nome = primary.toUpperCase();
   const parts: string[] = [];
   let base: number;
 
   const armor = c.armor ? ARMORS[c.armor] : null;
-  // Difesa senza Armatura del Monaco richiede di non usare scudo; quella del Barbaro no.
-  const unarmoredApplies =
-    !armor && c.unarmoredDefense && !(c.unarmoredDefense === "monaco" && c.shield);
 
   if (armor) {
+    // Il limite dell'armatura vale sulla caratteristica che sta usando, qualunque sia.
     const cap = DEX_CAP_BY_ARMOR_TYPE[armor.type];
-    const dexApplied = cap === null ? dex : Math.min(dex, cap);
-    base = armor.base + dexApplied;
+    const applied = cap === null ? primaryMod : Math.min(primaryMod, cap);
+    base = armor.base + applied;
     parts.push(`${armor.base} ${armor.label}`);
-    if (dexApplied !== 0) parts.push(`${sign(dexApplied)} DES`);
-    if (cap !== null && dex > cap) parts.push(`(DES limitata a +${cap})`);
-  } else if (unarmoredApplies) {
-    const second: Ability = c.unarmoredDefense === "barbaro" ? "cos" : "sag";
-    const secondMod = abilityMod(c.abilities[second]);
-    base = 10 + dex + secondMod;
-    parts.push("10 base", `${sign(dex)} DES`, `${sign(secondMod)} ${second.toUpperCase()}`);
+    if (applied !== 0) parts.push(`${sign(applied)} ${nome}`);
+    if (cap !== null && primaryMod > cap) parts.push(`(${nome} limitata a +${cap})`);
   } else {
-    base = 10 + dex;
-    parts.push("10 base", `${sign(dex)} DES`);
+    base = 10 + primaryMod;
+    parts.push("10 base", `${sign(primaryMod)} ${nome}`);
+
+    // La Difesa senza Armatura del Monaco decade con lo scudo, quella del Barbaro no.
+    if (extra && !(extraNoShield && c.shield)) {
+      const extraMod = abilityMod(c.abilities[extra]);
+      base += extraMod;
+      parts.push(`${sign(extraMod)} ${extra.toUpperCase()}`);
+    }
   }
 
   if (c.shield) {

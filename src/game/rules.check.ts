@@ -72,6 +72,40 @@ const monaco = make({
 assert.equal(armorClass(monaco).value, 16, "10 + 3 DES + 3 SAG");
 assert.equal(armorClass({ ...monaco, shield: true }).value, 15, "10 + 3 DES + 2 scudo");
 
+// CA: caratteristica scelta dal giocatore al posto della Destrezza (Iron Chin
+// del Pugilist: armatura leggera più Costituzione).
+const pugilistCa = make({
+  classes: [{ classId: "fuori-manuale", level: 1, custom: { label: "Pugilist", hitDie: 8, saves: [], caster: "none", spellcastingAbility: null } }],
+  abilities: { for: 17, des: 13, cos: 15, int: 8, sag: 12, car: 10 },
+  armor: "cuoio",
+  acAbility: "cos",
+});
+assert.equal(armorClass(pugilistCa).value, 13, "Cuoio 11 + 2 COS, la Destrezza non entra");
+assert.ok(armorClass(pugilistCa).breakdown.join(" ").includes("COS"), "la derivazione nomina la caratteristica usata");
+
+// Il limite dell'armatura vale sulla caratteristica scelta, non solo sulla Destrezza.
+assert.equal(
+  armorClass({ ...pugilistCa, armor: "mezzaArmatura", abilities: { ...pugilistCa.abilities, cos: 20 } }).value,
+  17,
+  "media: 15 + 2, COS +5 limitata a +2",
+);
+
+// Difesa senza Armatura nella forma nuova: il Monaco la perde con lo scudo, il Barbaro no.
+const nuovoMonaco = make({
+  abilities: { for: 12, des: 16, cos: 12, int: 10, sag: 16, car: 10 },
+  acExtraAbility: "sag",
+  acExtraNoShield: true,
+});
+assert.equal(armorClass(nuovoMonaco).value, 16, "10 + 3 DES + 3 SAG");
+assert.equal(armorClass({ ...nuovoMonaco, shield: true }).value, 15, "con scudo: 10 + 3 DES + 2");
+
+const nuovoBarbaro = make({
+  abilities: { for: 16, des: 16, cos: 16, int: 8, sag: 12, car: 10 },
+  acExtraAbility: "cos",
+  acExtraNoShield: false,
+});
+assert.equal(armorClass({ ...nuovoBarbaro, shield: true }).value, 18, "il Barbaro tiene la COS con lo scudo");
+
 // Override manuale: vince sul calcolo, ma il calcolo resta leggibile
 const forzato = armorClass({ ...paladino, overrides: { ca: 21 } });
 assert.equal(forzato.value, 21);

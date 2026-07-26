@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Derived } from "@/game/rules.ts";
+import { wikiUrl, type WikiCategory } from "@/lib/wiki";
 
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -61,11 +62,14 @@ export function DerivedStat({
   d,
   format = sign,
   size = "md",
+  hint,
 }: {
   label: string;
   d: Derived;
   format?: (n: number) => string;
   size?: "md" | "hero";
+  /** Riga breve sotto il numero: per la CA dice quale caratteristica sta usando. */
+  hint?: string;
 }) {
   const numberClass =
     size === "hero"
@@ -81,6 +85,7 @@ export function DerivedStat({
         </span>
         {/* Il valore forzato a mano si annuncia a parole, non solo col colore. */}
         {d.overridden ? <span className="label-caps text-accent">forzato</span> : null}
+        {hint && !d.overridden ? <span className="label-caps">{hint}</span> : null}
       </summary>
       <p className="mt-1 text-center text-[0.75rem] text-ink-muted">
         {d.breakdown.join(" ")}
@@ -177,6 +182,30 @@ export function ProficiencySelect({ name, value }: { name: string; value: 0 | 1 
       <option value="1">Competente</option>
       <option value="2">Maestria</option>
     </select>
+  );
+}
+
+/**
+ * Collegamento alla pagina del wiki per una voce della scheda.
+ *
+ * Un link, non una copia: il testo resta là. Scheda nuova, perché i siti esterni
+ * rifiutano di farsi incorporare.
+ */
+export function WikiLink({ name, category }: { name: string; category?: WikiCategory }) {
+  if (!name.trim()) return null;
+
+  return (
+    <a
+      href={wikiUrl(name, category)}
+      target="_blank"
+      rel="noreferrer noopener"
+      data-print="hide"
+      aria-label={`Apri ${name} sul wiki`}
+      title={`Apri ${name} sul wiki`}
+      className="label-caps shrink-0 rounded-md border border-rule px-1.5 py-1 transition-colors duration-150 hover:border-accent hover:text-accent"
+    >
+      wiki
+    </a>
   );
 }
 

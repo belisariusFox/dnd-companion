@@ -141,6 +141,7 @@ export function parseSpells(raw: unknown): Spell[] {
   return mapRows<Spell>(raw, (r) => {
     const name = str(r.name, 120);
     if (!name) return null;
+    const notes = str(r.notes, 4000);
     return {
       id: rowId(r.id),
       name,
@@ -148,6 +149,7 @@ export function parseSpells(raw: unknown): Spell[] {
       prepared: bool(r.prepared),
       concentration: bool(r.concentration),
       ritual: bool(r.ritual),
+      ...(notes ? { notes } : {}),
     };
   });
 }
@@ -159,6 +161,9 @@ export function parseFeatures(raw: unknown): Feature[] {
     const name = str(r.name, 120);
     if (!name) return null;
     const source = str(r.source, 80);
+    // Il testo del privilegio: scritto dal giocatore, non estratto dal manuale.
+    // Prima veniva scartato qui, quindi non si salvava mai.
+    const notes = str(r.notes, 4000);
     const uses = r.uses as Record<string, unknown> | undefined;
     const max = uses ? clamp(int(uses.max, 0), 0, 999) : 0;
     const recharge = str(uses?.recharge, 20) as Recharge;
@@ -167,6 +172,7 @@ export function parseFeatures(raw: unknown): Feature[] {
       id: rowId(r.id),
       name,
       ...(source ? { source } : {}),
+      ...(notes ? { notes } : {}),
       ...(max > 0
         ? {
             uses: {

@@ -123,6 +123,15 @@ assert.equal(parseSpells([{ name: "X" }])[0].level, 1, "livello assente = 1");
 
 // --- Privilegi ------------------------------------------------------------
 
+// Il testo del privilegio si salva: prima veniva scartato e spariva al salvataggio.
+const conNote = parseFeatures([
+  { name: "Fisticuffs", source: "Pugilist", notes: "Disarmato o con sole armi da Pugilist: 1d6." },
+]);
+assert.equal(conNote[0].notes, "Disarmato o con sole armi da Pugilist: 1d6.");
+assert.equal("notes" in parseFeatures([{ name: "Senza testo" }])[0], false);
+assert.equal(parseFeatures([{ name: "X", notes: "y".repeat(9000) }])[0].notes?.length, 4000, "testo lungo troncato");
+assert.equal(parseSpells([{ name: "Palla di Fuoco", level: 3, notes: "8d6 fuoco" }])[0].notes, "8d6 fuoco");
+
 // Senza usi massimi la capacità non ha contatore.
 assert.equal("uses" in parseFeatures([{ name: "Vista nel Buio" }])[0], false);
 assert.equal("uses" in parseFeatures([{ name: "X", uses: { max: 0, used: 3, recharge: "lungo" } }])[0], false);

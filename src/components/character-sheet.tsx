@@ -7,6 +7,7 @@ import {
   ProficiencyDot,
   Row,
   Section,
+  WikiLink,
   sign,
 } from "@/components/ui";
 import { DeathRollEntry, RollCalculator, type RollOption } from "@/components/roll-entry";
@@ -23,6 +24,7 @@ import {
   abilityMod,
   armorClass,
   attackBonus,
+  acAbilities,
   carriedWeight,
   carryCapacity,
   hitDice,
@@ -114,7 +116,14 @@ export function CharacterSheet({
           <Section title="Vitali">
             <HpTrack characterId={id} max={hpMax.value} initial={c.hp.current} temp={c.hp.temp} />
             <div className="mt-4 grid grid-cols-4 gap-1 border-t border-rule pt-3">
-              <DerivedStat label="CA" d={armorClass(c)} format={String} />
+              {/* La sigla dice con quale caratteristica è calcolata: con Iron Chin
+                  la CA nasce dalla Costituzione e senza scritta sembra un errore. */}
+              <DerivedStat
+                label="CA"
+                d={armorClass(c)}
+                format={String}
+                hint={acAbilities(c).primary.toUpperCase()}
+              />
               <DerivedStat label="Iniziativa" d={initiative(c)} />
               <DerivedStat
                 label="Velocità"
@@ -265,25 +274,44 @@ export function CharacterSheet({
                 )}
               </div>
               {c.spells.map((s) => (
-                <Row key={s.id} label={s.name} hint={s.prepared ? "preparato" : undefined} value={`${s.level}°`} />
+                <div key={s.id}>
+                  <Row
+                    label={
+                      <span className="flex items-center gap-2">
+                        {s.name}
+                        <WikiLink name={s.name} category="incantesimo" />
+                      </span>
+                    }
+                    hint={s.prepared ? "preparato" : undefined}
+                    value={`${s.level}°`}
+                  />
+                  <Testo value={s.notes} />
+                </div>
               ))}
             </Section>
           ) : null}
 
           {c.features.length > 0 ? (
             <Section title="Privilegi">
-              {c.features.map((f) =>
-                canEdit ? (
-                  <UsesCounter key={f.id} characterId={id} feature={f} />
-                ) : (
-                  <Row
-                    key={f.id}
-                    label={f.name}
-                    hint={f.uses ? `riposo ${f.uses.recharge}` : undefined}
-                    value={f.uses ? `${f.uses.max - f.uses.used}/${f.uses.max}` : "—"}
-                  />
-                ),
-              )}
+              {c.features.map((f) => (
+                <div key={f.id}>
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      {canEdit ? (
+                        <UsesCounter characterId={id} feature={f} />
+                      ) : (
+                        <Row
+                          label={f.name}
+                          hint={f.uses ? `riposo ${f.uses.recharge}` : undefined}
+                          value={f.uses ? `${f.uses.max - f.uses.used}/${f.uses.max}` : "—"}
+                        />
+                      )}
+                    </span>
+                    <WikiLink name={f.name} />
+                  </div>
+                  <Testo value={f.notes} />
+                </div>
+              ))}
             </Section>
           ) : null}
 
@@ -321,6 +349,19 @@ export function CharacterSheet({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Il testo che il giocatore ha scritto per un privilegio o un incantesimo.
+ * Serif e larghezza contenuta: è prosa da leggere, non un dato da consultare.
+ */
+function Testo({ value }: { value?: string }) {
+  if (!value?.trim()) return null;
+  return (
+    <p className="mb-2 max-w-[68ch] font-prose text-[0.9375rem] leading-relaxed text-ink-muted">
+      {value}
+    </p>
   );
 }
 

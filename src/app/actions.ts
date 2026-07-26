@@ -21,6 +21,7 @@ import {
   EXHAUSTION_MAX,
   SKILLS,
   SPECIES,
+  type Ability,
   type BackgroundId,
   type CurrencyId,
   type SkillId,
@@ -189,8 +190,11 @@ export async function salvaModifiche(
   const armorRaw = text(formData, "armatura");
   const armor = armorRaw in ARMORS ? (armorRaw as Character["armor"]) : null;
 
-  const udRaw = text(formData, "difesaSenzaArmatura");
-  const unarmoredDefense = udRaw === "barbaro" || udRaw === "monaco" ? udRaw : null;
+  /** Caratteristica scelta dal form, o il ripiego se il valore non esiste. */
+  const ability = (name: string, fallback: Ability | null): Ability | null => {
+    const v = text(formData, name);
+    return (ABILITIES as readonly string[]).includes(v) ? (v as Ability) : fallback;
+  };
 
   const speciesRaw = text(formData, "specie");
   const backgroundRaw = text(formData, "background");
@@ -211,7 +215,11 @@ export async function salvaModifiche(
     armor,
     shield: formData.get("scudo") === "on",
     acBonus: num(formData, "bonusCa", 0),
-    unarmoredDefense,
+    acAbility: ability("caCaratteristica", "des") ?? "des",
+    acExtraAbility: ability("caExtra", null),
+    acExtraNoShield: formData.get("caExtraSenzaScudo") === "on",
+    // I campi nuovi sostituiscono il vecchio: salvare una scheda la migra.
+    unarmoredDefense: null,
     baseSpeed: clamp(num(formData, "velocita", 9), 0, 100),
     hp: {
       current: Math.max(0, num(formData, "pfAttuali", previous.hp.current)),

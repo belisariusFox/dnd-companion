@@ -136,9 +136,26 @@ export type Character = {
   // Difesa e stato
   armor?: ArmorId | null;
   shield?: boolean;
-  /** CA aggiuntiva da incantesimi, oggetti, capacità (Difesa senza Armatura ecc.). */
+  /** CA aggiuntiva da incantesimi, oggetti, capacità. */
   acBonus?: number;
-  /** Formula alternativa alla CA base, es. Difesa senza Armatura del Barbaro (10 + DES + COS). */
+  /**
+   * Caratteristica che entra nella CA al posto della Destrezza.
+   * Serve a capacità come Iron Chin del Pugilist: armatura leggera più
+   * Costituzione invece di Destrezza. Assente = Destrezza, come sempre.
+   */
+  acAbility?: Ability;
+  /**
+   * Seconda caratteristica sommata alla CA quando si è **senza armatura**:
+   * Difesa senza Armatura del Barbaro (COS) e del Monaco (SAG).
+   */
+  acExtraAbility?: Ability | null;
+  /**
+   * La seconda caratteristica decade impugnando uno scudo. Vero per il Monaco,
+   * falso per il Barbaro: le due versioni differiscono solo su questo, quindi
+   * va detto invece che indovinato dalla caratteristica scelta.
+   */
+  acExtraNoShield?: boolean;
+  /** @deprecated Sostituito da acAbility/acExtraAbility; letto ancora per le schede vecchie. */
   unarmoredDefense?: "barbaro" | "monaco" | null;
 
   hp: { current: number; temp: number; rolledMax?: number };

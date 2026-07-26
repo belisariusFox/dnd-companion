@@ -182,6 +182,15 @@ export function SpellRows({ spells }: { spells: Spell[] }) {
             onChange={(v) => patch({ concentration: v })}
           />
           <CheckField label="Rituale" checked={s.ritual ?? false} onChange={(v) => patch({ ritual: v })} />
+
+          <Field label="Testo" className="w-full" hint="Effetto in breve, scritto da te.">
+            <textarea
+              value={s.notes ?? ""}
+              rows={2}
+              onChange={(e) => patch({ notes: e.target.value })}
+              className={`${inputClass} min-h-16 py-2 font-prose leading-relaxed`}
+            />
+          </Field>
         </>
       )}
     />
@@ -225,6 +234,17 @@ export function FeatureRows({ features }: { features: Feature[] }) {
             />
           </Field>
           {f.uses ? <UsesFields uses={f.uses} patch={patch} /> : null}
+
+          {/* Il testo lo scrivi tu: il manuale resta sullo scaffale, qui sta
+              quello che ti serve leggere al tavolo senza aprirlo. */}
+          <Field label="Testo" className="w-full" hint="Quello che ti serve durante il gioco.">
+            <textarea
+              value={f.notes ?? ""}
+              rows={2}
+              onChange={(e) => patch({ notes: e.target.value })}
+              className={`${inputClass} min-h-16 py-2 font-prose leading-relaxed`}
+            />
+          </Field>
         </>
       )}
     />

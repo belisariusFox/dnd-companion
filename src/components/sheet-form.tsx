@@ -23,6 +23,7 @@ import {
   type SkillId,
 } from "@/game/data.ts";
 import type { Character } from "@/game/character.ts";
+import { acAbilities } from "@/game/rules.ts";
 
 /** Le specie e i background sono salvati come etichetta: qui serve la chiave per il select. */
 function keyOf(table: Record<string, string>, label?: string) {
@@ -34,6 +35,10 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
     salvaModifiche.bind(null, id),
     {},
   );
+
+  // Le schede vecchie portano ancora `unarmoredDefense`: il form parte da come
+  // il calcolo la legge oggi, così salvando si passa ai campi nuovi da sé.
+  const caAbilities = acAbilities(c);
 
   return (
     <form action={azione} className="flex flex-col gap-8 pb-28">
@@ -146,21 +151,53 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
           </Field>
 
           <Field
-            label="Difesa senza Armatura"
-            htmlFor="difesaSenzaArmatura"
-            hint="Barbaro: 10 + DES + COS. Monaco: 10 + DES + SAG, senza scudo."
+            label="Caratteristica per la CA"
+            htmlFor="caCaratteristica"
+            hint="Di norma Destrezza. Iron Chin del Pugilist usa Costituzione al suo posto."
           >
             <select
-              id="difesaSenzaArmatura"
-              name="difesaSenzaArmatura"
-              defaultValue={c.unarmoredDefense ?? ""}
+              id="caCaratteristica"
+              name="caCaratteristica"
+              defaultValue={caAbilities.primary}
               className={inputClass}
             >
-              <option value="">—</option>
-              <option value="barbaro">Barbaro</option>
-              <option value="monaco">Monaco</option>
+              {ABILITIES.map((ab) => (
+                <option key={ab} value={ab}>
+                  {ABILITY_LABEL[ab]}
+                </option>
+              ))}
             </select>
           </Field>
+
+          <Field
+            label="Difesa senza Armatura"
+            htmlFor="caExtra"
+            hint="Seconda caratteristica sommata solo a torso nudo. Barbaro: Costituzione. Monaco: Saggezza."
+          >
+            <select
+              id="caExtra"
+              name="caExtra"
+              defaultValue={caAbilities.extra ?? ""}
+              className={inputClass}
+            >
+              <option value="">Nessuna</option>
+              {ABILITIES.map((ab) => (
+                <option key={ab} value={ab}>
+                  {ABILITY_LABEL[ab]}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <label className="flex min-h-11 items-center gap-2.5 self-end">
+            <input
+              name="caExtraSenzaScudo"
+              type="checkbox"
+              defaultChecked={caAbilities.extraNoShield}
+              className="size-5 accent-[var(--color-accent)]"
+            />
+            <span className="text-[0.9375rem]">Decade con lo scudo (Monaco)</span>
+          </label>
 
           <Field label="Bonus CA" htmlFor="bonusCa" hint="Incantesimi, oggetti, capacità.">
             <input id="bonusCa" name="bonusCa" type="number" defaultValue={c.acBonus ?? 0} className={numClass} />
