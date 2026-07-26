@@ -1,0 +1,405 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { salvaModifiche, type StatoSalvataggio } from "@/app/actions";
+import { ClassRows } from "@/components/class-rows";
+import { AttackRows, FeatureRows, InventoryRows, SpellRows } from "@/components/sheet-lists";
+import { Field, ProficiencySelect, Section, inputClass, numClass } from "@/components/ui";
+import {
+  ABILITIES,
+  ABILITY_LABEL,
+  ALIGNMENTS,
+  ARMORS,
+  BACKGROUNDS,
+  CONDITIONS,
+  CURRENCY,
+  EXHAUSTION_MAX,
+  LANGUAGES,
+  SKILLS,
+  SPECIES,
+  type ArmorId,
+  type CurrencyId,
+  type SkillId,
+} from "@/game/data.ts";
+import type { Character } from "@/game/character.ts";
+
+/** Le specie e i background sono salvati come etichetta: qui serve la chiave per il select. */
+function keyOf(table: Record<string, string>, label?: string) {
+  return Object.entries(table).find(([, v]) => v === label)?.[0] ?? "";
+}
+
+export function SheetForm({ id, c }: { id: string; c: Character }) {
+  const [stato, azione, inCorso] = useActionState<StatoSalvataggio, FormData>(
+    salvaModifiche.bind(null, id),
+    {},
+  );
+
+  return (
+    <form action={azione} className="flex flex-col gap-8 pb-28">
+      <Section title="Identità">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nome" htmlFor="nome">
+            <input id="nome" name="nome" defaultValue={c.name} required className={inputClass} />
+          </Field>
+          <Field label="Giocatore" htmlFor="giocatore">
+            <input id="giocatore" name="giocatore" defaultValue={c.playerName ?? ""} className={inputClass} />
+          </Field>
+          <Field label="Specie" htmlFor="specie">
+            <select id="specie" name="specie" defaultValue={keyOf(SPECIES, c.species)} className={inputClass}>
+              <option value="">—</option>
+              {Object.entries(SPECIES).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Background" htmlFor="background">
+            <select
+              id="background"
+              name="background"
+              defaultValue={keyOf(BACKGROUNDS, c.background)}
+              className={inputClass}
+            >
+              <option value="">—</option>
+              {Object.entries(BACKGROUNDS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Allineamento" htmlFor="allineamento">
+            <select id="allineamento" name="allineamento" defaultValue={c.alignment ?? ""} className={inputClass}>
+              <option value="">—</option>
+              {ALIGNMENTS.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Punti Esperienza" htmlFor="px">
+            <input id="px" name="px" type="number" min={0} defaultValue={c.xp ?? 0} className={numClass} />
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Classi e livelli">
+        <ClassRows classes={c.classes} />
+      </Section>
+
+      <Section title="Caratteristiche" aside="punteggio, non modificatore">
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+          {ABILITIES.map((a) => (
+            <Field key={a} label={ABILITY_LABEL[a]} htmlFor={`car.${a}`}>
+              <input
+                id={`car.${a}`}
+                name={`car.${a}`}
+                type="number"
+                min={1}
+                max={30}
+                defaultValue={c.abilities[a]}
+                className={numClass}
+              />
+            </Field>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Tiri Salvezza">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {ABILITIES.map((a) => (
+            <div key={a} className="flex items-center justify-between gap-3 border-b border-rule pb-2">
+              <span className="text-[0.9375rem]">{ABILITY_LABEL[a]}</span>
+              <ProficiencySelect name={`ts.${a}`} value={c.saves[a]} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Abilità">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-x-8">
+          {(Object.keys(SKILLS) as SkillId[]).map((s) => (
+            <div key={s} className="flex items-center justify-between gap-3 border-b border-rule pb-2">
+              <span className="text-[0.9375rem]">
+                {SKILLS[s].label} <span className="label-caps">{SKILLS[s].ability}</span>
+              </span>
+              <ProficiencySelect name={`skill.${s}`} value={c.skills[s] ?? 0} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Difesa e movimento">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Armatura" htmlFor="armatura">
+            <select id="armatura" name="armatura" defaultValue={c.armor ?? ""} className={inputClass}>
+              <option value="">Nessuna</option>
+              {(Object.keys(ARMORS) as ArmorId[]).map((k) => (
+                <option key={k} value={k}>
+                  {ARMORS[k].label} ({ARMORS[k].type})
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field
+            label="Difesa senza Armatura"
+            htmlFor="difesaSenzaArmatura"
+            hint="Barbaro: 10 + DES + COS. Monaco: 10 + DES + SAG, senza scudo."
+          >
+            <select
+              id="difesaSenzaArmatura"
+              name="difesaSenzaArmatura"
+              defaultValue={c.unarmoredDefense ?? ""}
+              className={inputClass}
+            >
+              <option value="">—</option>
+              <option value="barbaro">Barbaro</option>
+              <option value="monaco">Monaco</option>
+            </select>
+          </Field>
+
+          <Field label="Bonus CA" htmlFor="bonusCa" hint="Incantesimi, oggetti, capacità.">
+            <input id="bonusCa" name="bonusCa" type="number" defaultValue={c.acBonus ?? 0} className={numClass} />
+          </Field>
+
+          <Field label="Velocità (metri)" htmlFor="velocita">
+            <input
+              id="velocita"
+              name="velocita"
+              type="number"
+              min={0}
+              defaultValue={c.baseSpeed}
+              className={numClass}
+            />
+          </Field>
+
+          <label className="flex min-h-11 items-center gap-2.5 self-end">
+            <input
+              name="scudo"
+              type="checkbox"
+              defaultChecked={c.shield}
+              className="size-5 accent-[var(--color-accent)]"
+            />
+            <span className="text-[0.9375rem]">Scudo impugnato</span>
+          </label>
+        </div>
+      </Section>
+
+      <Section title="Punti Ferita">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Attuali" htmlFor="pfAttuali">
+            <input
+              id="pfAttuali"
+              name="pfAttuali"
+              type="number"
+              min={0}
+              defaultValue={c.hp.current}
+              className={numClass}
+            />
+          </Field>
+          <Field label="Temporanei" htmlFor="pfTemporanei">
+            <input
+              id="pfTemporanei"
+              name="pfTemporanei"
+              type="number"
+              min={0}
+              defaultValue={c.hp.temp}
+              className={numClass}
+            />
+          </Field>
+          <Field label="Massimi tirati" htmlFor="pfTirati" hint="Lascia 0 per usare il calcolo automatico.">
+            <input
+              id="pfTirati"
+              name="pfTirati"
+              type="number"
+              min={0}
+              defaultValue={c.hp.rolledMax ?? 0}
+              className={numClass}
+            />
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Stato">
+        <Field label="Esaurimento" htmlFor="esaurimento" hint="Ogni livello: −2 ai tiri di d20. A 6 il personaggio muore.">
+          <input
+            id="esaurimento"
+            name="esaurimento"
+            type="number"
+            min={0}
+            max={EXHAUSTION_MAX}
+            defaultValue={c.exhaustion}
+            className={`${numClass} max-w-24`}
+          />
+        </Field>
+
+        <fieldset className="mt-4">
+          <legend className="label-caps mb-2">Condizioni attive</legend>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
+            {CONDITIONS.map((cond) => (
+              <label key={cond} className="flex min-h-11 items-center gap-2.5">
+                <input
+                  name="condizione"
+                  type="checkbox"
+                  value={cond}
+                  defaultChecked={c.conditions.includes(cond)}
+                  className="size-5 accent-[var(--color-accent)]"
+                />
+                <span className="text-[0.875rem]">{cond}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </Section>
+
+      <Section title="Competenze">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Armi" htmlFor="armi" hint="Una per riga.">
+            <textarea
+              id="armi"
+              name="armi"
+              rows={4}
+              defaultValue={c.proficiencies.armi.join("\n")}
+              className={`${inputClass} min-h-24 py-2`}
+            />
+          </Field>
+          <Field label="Armature" htmlFor="armature" hint="Una per riga.">
+            <textarea
+              id="armature"
+              name="armature"
+              rows={4}
+              defaultValue={c.proficiencies.armature.join("\n")}
+              className={`${inputClass} min-h-24 py-2`}
+            />
+          </Field>
+          <Field label="Strumenti" htmlFor="strumenti" hint="Uno per riga.">
+            <textarea
+              id="strumenti"
+              name="strumenti"
+              rows={4}
+              defaultValue={c.proficiencies.strumenti.join("\n")}
+              className={`${inputClass} min-h-24 py-2`}
+            />
+          </Field>
+        </div>
+
+        <fieldset className="mt-4">
+          <legend className="label-caps mb-2">Lingue</legend>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+            {[...LANGUAGES.standard, ...LANGUAGES.rare].map((lang) => (
+              <label key={lang} className="flex min-h-11 items-center gap-2.5">
+                <input
+                  name="lingua"
+                  type="checkbox"
+                  value={lang}
+                  defaultChecked={c.proficiencies.lingue.includes(lang)}
+                  className="size-5 accent-[var(--color-accent)]"
+                />
+                <span className="text-[0.875rem]">{lang}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </Section>
+
+      <Section title="Attacchi">
+        <AttackRows attacks={c.attacks} />
+      </Section>
+
+      <Section title="Incantesimi" aside="slot e CD si calcolano dalla classe">
+        <SpellRows spells={c.spells} />
+      </Section>
+
+      <Section title="Privilegi e capacità">
+        <FeatureRows features={c.features} />
+      </Section>
+
+      <Section title="Equipaggiamento">
+        <InventoryRows items={c.inventory} />
+      </Section>
+
+      <Section title="Valuta">
+        <div className="grid grid-cols-5 gap-2">
+          {(Object.keys(CURRENCY) as CurrencyId[]).map((k) => (
+            <Field key={k} label={k.toUpperCase()} htmlFor={`valuta.${k}`}>
+              <input
+                id={`valuta.${k}`}
+                name={`valuta.${k}`}
+                type="number"
+                min={0}
+                defaultValue={c.currency[k] ?? 0}
+                className={numClass}
+              />
+            </Field>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Personaggio">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Testo name="tratti" label="Tratti della personalità" value={c.personality} />
+          <Testo name="ideali" label="Ideali" value={c.ideals} />
+          <Testo name="legami" label="Legami" value={c.bonds} />
+          <Testo name="difetti" label="Difetti" value={c.flaws} />
+          <Testo name="storia" label="Storia" value={c.backstory} rows={6} className="sm:col-span-2" />
+          <Testo name="alleati" label="Alleati e organizzazioni" value={c.allies} />
+          <Testo name="note" label="Note" value={c.notes} />
+        </div>
+      </Section>
+
+      {/* Barra fissa: su mobile il salvataggio non deve richiedere di scorrere fino in fondo. */}
+      <div className="fixed inset-x-0 bottom-0 border-t-2 border-ink bg-paper px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-4xl items-center gap-3">
+          <button
+            type="submit"
+            disabled={inCorso}
+            className="min-h-12 flex-1 rounded-md bg-accent px-4 text-[0.9375rem] font-semibold text-on-accent transition-opacity duration-150 disabled:opacity-50"
+          >
+            {inCorso ? "Salvo…" : "Salva"}
+          </button>
+          <Link
+            href={`/scheda/${id}`}
+            className="flex min-h-12 items-center rounded-md border border-rule-strong px-4 text-[0.9375rem] font-semibold"
+          >
+            Annulla
+          </Link>
+        </div>
+        {stato.errore ? (
+          <p role="alert" className="mx-auto mt-2 max-w-4xl text-[0.875rem] text-danger">
+            {stato.errore}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+function Testo({
+  name,
+  label,
+  value,
+  rows = 3,
+  className = "",
+}: {
+  name: string;
+  label: string;
+  value?: string;
+  rows?: number;
+  className?: string;
+}) {
+  return (
+    <Field label={label} htmlFor={name} className={className}>
+      <textarea
+        id={name}
+        name={name}
+        rows={rows}
+        defaultValue={value ?? ""}
+        className={`${inputClass} min-h-20 py-2 font-prose leading-relaxed`}
+      />
+    </Field>
+  );
+}

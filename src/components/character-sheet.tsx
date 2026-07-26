@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { HpTrack } from "@/components/hp-track";
 import {
   AbilityBlock,
@@ -28,7 +29,15 @@ import {
   totalLevel,
 } from "@/game/rules.ts";
 
-export function CharacterSheet({ id, c }: { id: string; c: Character }) {
+export function CharacterSheet({
+  id,
+  c,
+  canEdit = false,
+}: {
+  id: string;
+  c: Character;
+  canEdit?: boolean;
+}) {
   const pb = proficiencyBonus(c);
   const hpMax = maxHp(c);
   const slots = spellSlots(c);
@@ -40,11 +49,24 @@ export function CharacterSheet({ id, c }: { id: string; c: Character }) {
   return (
     <>
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <p className="label-caps">Scheda personaggio · D&amp;D 5.5e</p>
-        <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">{c.name}</h1>
-        <p className="mt-1 text-[0.9375rem] text-ink-muted">
-          {[c.species, classLine, c.background].filter(Boolean).join(" · ")}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="label-caps">Scheda personaggio · D&amp;D 5.5e</p>
+            <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">{c.name}</h1>
+            <p className="mt-1 text-[0.9375rem] text-ink-muted">
+              {[c.species, classLine, c.background].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          {canEdit ? (
+            <Link
+              href={`/scheda/${id}/modifica`}
+              data-print="hide"
+              className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              Modifica
+            </Link>
+          ) : null}
+        </div>
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
           <Meta label="Livello" value={totalLevel(c)} />
           <Meta label="Competenza" value={sign(pb)} />
