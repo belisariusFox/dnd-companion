@@ -36,6 +36,15 @@ import {
   type Combatant,
   type Encounter,
 } from "@/game/encounter.ts";
+import {
+  markDeathSave,
+  restoreHitDie,
+  spendHitDie,
+  spendSlot,
+  spendFeatureUse,
+  syncDeathSaves,
+  type DeathSaveKind,
+} from "@/game/resources.ts";
 import { abilityMod, armorClass, maxHp } from "@/game/rules.ts";
 import { BUCKET_MANUALI } from "@/lib/storage";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -260,9 +269,9 @@ function splitLines(fd: FormData, name: string): string[] {
  * ricontrolla il ruolo, si lascia parlare il database.
  */
 
-/** d20 onesto: `Math.random` basterebbe, ma per un tiro di dado tanto vale usare l'entropia buona. */
-function d20(): number {
-  return (crypto.getRandomValues(new Uint32Array(1))[0] % 20) + 1;
+/** Dado onesto: `Math.random` basterebbe, ma per un tiro tanto vale l'entropia buona. */
+function roll(sides: number): number {
+  return (crypto.getRandomValues(new Uint32Array(1))[0] % sides) + 1;
 }
 
 async function readEncounter(id: string): Promise<Encounter> {
@@ -311,7 +320,7 @@ export async function avviaScontro(formData: FormData) {
       id: crypto.randomUUID(),
       name: c.name || row.name,
       // I mostri li tira il DM una volta sola; i giocatori dettano il loro numero.
-      initiative: row.kind === "png" ? d20() + dex : 0,
+      initiative: row.kind === "png" ? roll(20) + dex : 0,
       kind: row.kind === "png" ? "png" : "pg",
       characterId: row.id,
       ac: armorClass(c).value,
@@ -396,11 +405,14 @@ export async function terminaScontro(id: string) {
   redirect("/");
 }
 
+// --- Modifiche puntuali durante il gioco ----------------------------------
+
 /**
- * Condizioni dal tavolo: il DM le mette e le toglie durante il combattimento
- * senza aprire il form di modifica.
+ * Legge la scheda, le applica una trasformazione pura e la riscrive.
+ * Tutte le azioni da tavolo passano da qui: la logica sta in src/game, questo
+ * file si occupa solo del viaggio verso il database.
  */
-export async function aggiornaCondizioni(id: string, conditions: string[]) {
+async function mutateCharacter(id: string, fn: (c: Character) => Character) {
   const supabase = await supabaseServer();
 
   const { data: row, error: readError } = await supabase
@@ -408,19 +420,29 @@ export async function aggiornaCondizioni(id: string, conditions: string[]) {
     .select("data")
     .eq("id", id)
     .single();
-  if (readError) throw new Error(`Lettura condizioni fallita: ${readError.message}`);
+  if (readError) throw new Error(`Lettura scheda fallita: ${readError.message}`);
 
-  const character = row.data as Character;
-  const next: Character = {
-    ...character,
-    conditions: conditions.filter((c) => (CONDITIONS as readonly string[]).includes(c)),
-  };
-
-  const { error } = await supabase.from("characters").update({ data: next }).eq("id", id);
-  if (error) throw new Error(`Aggiornamento condizioni fallito: ${error.message}`);
+  // `syncDeathSaves` tiene l'invariante per ogni modifica: sopra zero PF i tiri
+  // contro la morte non restano appesi, da qualunque parte arrivi la cura.
+  const { error } = await supabase
+    .from("characters")
+    .update({ data: syncDeathSaves(fn(row.data as Character)) })
+    .eq("id", id);
+  if (error) throw new Error(`Aggiornamento fallito: ${error.message}`);
 
   revalidatePath(`/scheda/${id}`);
   revalidatePath("/");
+}
+
+/**
+ * Condizioni dal tavolo: il DM le mette e le toglie durante il combattimento
+ * senza aprire il form di modifica.
+ */
+export async function aggiornaCondizioni(id: string, conditions: string[]) {
+  await mutateCharacter(id, (c) => ({
+    ...c,
+    conditions: conditions.filter((x) => (CONDITIONS as readonly string[]).includes(x)),
+  }));
 }
 
 /**
@@ -428,27 +450,36 @@ export async function aggiornaCondizioni(id: string, conditions: string[]) {
  * aggiorna solo i PF senza riscrivere l'intera scheda.
  */
 export async function aggiornaPf(id: string, current: number, temp = 0) {
-  const supabase = await supabaseServer();
+  await mutateCharacter(id, (c) => ({
+    ...c,
+    hp: { ...c.hp, current: Math.max(0, current), temp: Math.max(0, temp) },
+  }));
+}
 
-  const { data: row, error: readError } = await supabase
-    .from("characters")
-    .select("data")
-    .eq("id", id)
-    .single();
+/** Spende o recupera uno slot incantesimo. */
+export async function usaSlot(id: string, level: number, delta: number) {
+  await mutateCharacter(id, (c) => spendSlot(c, level, delta));
+}
 
-  if (readError) throw new Error(`Lettura PF fallita: ${readError.message}`);
+/** Consuma o restituisce un uso di un privilegio. */
+export async function usaPrivilegio(id: string, featureId: string, delta: number) {
+  await mutateCharacter(id, (c) => spendFeatureUse(c, featureId, delta));
+}
 
-  const character = row.data as Character;
-  const next: Character = {
-    ...character,
-    hp: { ...character.hp, current: Math.max(0, current), temp: Math.max(0, temp) },
-  };
+/**
+ * Spende un Dado Vita e cura. Il tiro lo fa il server, così due dispositivi non
+ * possono tirare due volte lo stesso dado.
+ */
+export async function spendiDadoVita(id: string, die: number) {
+  await mutateCharacter(id, (c) => spendHitDie(c, die, roll(die)).character);
+}
 
-  const { error } = await supabase.from("characters").update({ data: next }).eq("id", id);
-  if (error) throw new Error(`Aggiornamento PF fallito: ${error.message}`);
+export async function recuperaDadoVita(id: string, die: number) {
+  await mutateCharacter(id, (c) => restoreHitDie(c, die));
+}
 
-  revalidatePath(`/scheda/${id}`);
-  revalidatePath("/");
+export async function segnaTiroMorte(id: string, kind: DeathSaveKind, delta: number) {
+  await mutateCharacter(id, (c) => markDeathSave(c, kind, delta));
 }
 
 // ---------------------------------------------------------------------------

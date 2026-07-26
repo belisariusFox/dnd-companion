@@ -9,7 +9,14 @@ import {
   Section,
   sign,
 } from "@/components/ui";
+import {
+  DeathSaves,
+  HitDieRow,
+  SlotDots,
+  UsesCounter,
+} from "@/components/sheet-resources";
 import { ABILITIES, ABILITY_LABEL, CLASSES, SKILLS, type SkillId } from "@/game/data.ts";
+import { deathOutcome } from "@/game/resources.ts";
 import type { Character } from "@/game/character.ts";
 import {
   abilityMod,
@@ -94,10 +101,38 @@ export function CharacterSheet({
           </Section>
 
           <Section title="Dadi Vita" aside={dice.map((d) => `d${d.die}`).join(" ")}>
-            {dice.map((d) => (
-              <Row key={d.die} label={`d${d.die}`} hint={`${d.used} spesi`} value={`${d.total - d.used}/${d.total}`} />
-            ))}
+            {dice.map((d) =>
+              canEdit ? (
+                <HitDieRow key={d.die} characterId={id} die={d.die} total={d.total} used={d.used} />
+              ) : (
+                <Row
+                  key={d.die}
+                  label={`d${d.die}`}
+                  hint={`${d.used} spesi`}
+                  value={`${d.total - d.used}/${d.total}`}
+                />
+              ),
+            )}
           </Section>
+
+          {/* I tiri contro la morte compaiono quando servono, non prima. */}
+          {c.hp.current === 0 || c.deathSaves.successes > 0 || c.deathSaves.failures > 0 ? (
+            <Section title="Tiri Salvezza contro la Morte">
+              {canEdit ? (
+                <DeathSaves
+                  characterId={id}
+                  successes={c.deathSaves.successes}
+                  failures={c.deathSaves.failures}
+                  outcome={deathOutcome(c)}
+                />
+              ) : (
+                <>
+                  <Row label="Successi" value={`${c.deathSaves.successes}/3`} />
+                  <Row label="Fallimenti" value={`${c.deathSaves.failures}/3`} />
+                </>
+              )}
+            </Section>
+          ) : null}
 
           {c.conditions.length > 0 || c.exhaustion > 0 ? (
             <Section title="Stato">
@@ -179,9 +214,19 @@ export function CharacterSheet({
               title="Incantesimi"
               aside={`CD ${spellSaveDC(c).value} · attacco ${sign(spellAttackBonus(c).value)}`}
             >
-              <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 border-b border-rule pb-3">
+              <div className="mb-3 flex flex-wrap gap-x-5 gap-y-3 border-b border-rule pb-3">
                 {slots.map((n, i) =>
-                  n > 0 ? <SlotGroup key={i} level={i + 1} total={n} used={c.spellSlotsUsed[i + 1] ?? 0} /> : null,
+                  n === 0 ? null : canEdit ? (
+                    <SlotDots
+                      key={i}
+                      characterId={id}
+                      level={i + 1}
+                      total={n}
+                      used={c.spellSlotsUsed[i + 1] ?? 0}
+                    />
+                  ) : (
+                    <SlotGroup key={i} level={i + 1} total={n} used={c.spellSlotsUsed[i + 1] ?? 0} />
+                  ),
                 )}
               </div>
               {c.spells.map((s) => (
@@ -192,14 +237,18 @@ export function CharacterSheet({
 
           {c.features.length > 0 ? (
             <Section title="Privilegi">
-              {c.features.map((f) => (
-                <Row
-                  key={f.id}
-                  label={f.name}
-                  hint={f.uses ? `riposo ${f.uses.recharge}` : undefined}
-                  value={f.uses ? `${f.uses.max - f.uses.used}/${f.uses.max}` : "—"}
-                />
-              ))}
+              {c.features.map((f) =>
+                canEdit ? (
+                  <UsesCounter key={f.id} characterId={id} feature={f} />
+                ) : (
+                  <Row
+                    key={f.id}
+                    label={f.name}
+                    hint={f.uses ? `riposo ${f.uses.recharge}` : undefined}
+                    value={f.uses ? `${f.uses.max - f.uses.used}/${f.uses.max}` : "—"}
+                  />
+                ),
+              )}
             </Section>
           ) : null}
 
