@@ -64,12 +64,14 @@ export async function fillOfficialSheet(c: Character, blank: Uint8Array): Promis
   const hp = maxHp(c);
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
-  // --- Intestazione: il valore va a destra della sua etichetta -------------
-  draw(c.name, 100, 37, { size: 11, grassetto: true });
-  draw(c.background ?? "", 85, 59);
-  draw(c.classes.map((cl) => `${classInfo(cl).label} ${cl.level}`).join(" / "), 180, 59);
-  draw(c.species ?? "", 62, 80);
-  draw(c.classes.map((cl) => cl.subclass).filter(Boolean).join(" / "), 192, 80);
+  // --- Intestazione --------------------------------------------------------
+  // Su questo modulo l'etichetta sta SOTTO la propria linea, quindi il valore
+  // si scrive sopra la linea e non nello spazio fra linea ed etichetta.
+  draw(c.name, 27, 23, { size: 11, grassetto: true });
+  draw(c.background ?? "", 27, 45);
+  draw(c.classes.map((cl) => `${classInfo(cl).label} ${cl.level}`).join(" / "), 151, 45);
+  draw(c.species ?? "", 27, 66);
+  draw(c.classes.map((cl) => cl.subclass).filter(Boolean).join(" / "), 151, 66);
 
   // Livello ed esperienza stanno dentro la sagoma a destra del nome.
   draw(totalLevel(c), 276, 44, { size: 12, align: "center", grassetto: true });
@@ -93,15 +95,23 @@ export async function fillOfficialSheet(c: Character, blank: Uint8Array): Promis
   draw("Media", 451, 140, { size: 11, align: "center" });
   draw(passivePerception(c).value, 546, 140, { size: 13, align: "center", grassetto: true });
 
-  // --- Caratteristiche: modificatore nel cerchio, punteggio nella casella ---
-  // Misurate sul foglio renderizzato a 100 dpi e convertite in punti (×0,72).
+  // --- Caratteristiche: modificatore nel cerchio, punteggio nella linguetta --
+  //
+  // Le sei caselle sono lo stesso disegno ripetuto, quindi non si stimano una
+  // per una: si prendono le etichette minuscole «modifier» e «score», che
+  // `pdftotext -bbox` dà al centesimo di punto, e si applica a tutte lo stesso
+  // scarto tarato sulla casella della Forza.
+  //   modificatore = (sinistra di «modifier» + 21.8, alto di «modifier» − 15.3)
+  //     — 5 punti a sinistra del centro geometrico: la linguetta del punteggio
+  //       copre la destra del cerchio, e il centro ottico sta più a sinistra
+  //   punteggio    = (sinistra di «score»    + 18.8, alto di «score»    − 12)
   const riquadri: Record<string, { mod: [number, number]; score: [number, number] }> = {
-    for: { mod: [55, 227], score: [84, 225] },
-    des: { mod: [55, 346], score: [84, 344] },
-    cos: { mod: [55, 490], score: [84, 488] },
-    int: { mod: [144, 144], score: [175, 142] },
-    sag: { mod: [144, 321], score: [175, 319] },
-    car: { mod: [144, 492], score: [175, 490] },
+    for: { mod: [50.0, 227.0], score: [82.8, 226.7] },
+    des: { mod: [49.9, 344.8], score: [82.7, 344.5] },
+    cos: { mod: [50.0, 490.7], score: [82.8, 490.3] },
+    int: { mod: [156.2, 149.7], score: [188.9, 149.3] },
+    sag: { mod: [156.2, 323.6], score: [188.9, 323.2] },
+    car: { mod: [156.2, 497.5], score: [188.9, 497.2] },
   };
 
   for (const ab of ABILITIES) {
