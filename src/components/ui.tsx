@@ -133,8 +133,10 @@ export function ConditionPill({ name }: { name: string }) {
  * Classi condivise dai controlli. Una stringa invece di un componente per tipo:
  * i campi nativi vanno già bene, serve solo che si somiglino tutti.
  */
-export const inputClass =
-  "min-h-11 w-full rounded-md border-0 border-b-2 border-rule bg-paper-sunken px-2.5 text-[1rem] transition-colors duration-150 focus:border-accent focus:outline-none";
+const controlBase =
+  "min-h-11 rounded-md border-0 border-b-2 border-rule bg-paper-sunken px-2.5 text-[1rem] transition-colors duration-150 focus:border-accent focus:outline-none";
+
+export const inputClass = `${controlBase} w-full`;
 
 export const numClass = `${inputClass} num text-right tabular-nums`;
 
@@ -163,10 +165,14 @@ export function Field({
   );
 }
 
-/** Competenza a tre stati. Un select nativo: sul telefono apre la rotella di sistema. */
+/**
+ * Competenza a tre stati. Un select nativo: sul telefono apre la rotella di sistema.
+ * Larghezza fissa e non `w-full`, altrimenti ogni riga la calcola in base
+ * all'etichetta e la colonna dei controlli esce a zig-zag.
+ */
 export function ProficiencySelect({ name, value }: { name: string; value: 0 | 1 | 2 }) {
   return (
-    <select name={name} defaultValue={String(value)} className={`${inputClass} w-auto min-w-24`}>
+    <select name={name} defaultValue={String(value)} className={`${controlBase} w-36 shrink-0`}>
       <option value="0">—</option>
       <option value="1">Competente</option>
       <option value="2">Maestria</option>

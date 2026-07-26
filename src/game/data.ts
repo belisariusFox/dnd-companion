@@ -290,6 +290,23 @@ export const PACT_MAGIC: readonly (readonly [slots: number, level: number])[] = 
   [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 5], [4, 5], [4, 5], [4, 5],
 ];
 
+/** I tipi di danno del manuale: lista chiusa, quindi select e non testo libero. */
+export const DAMAGE_TYPES = [
+  "Acido",
+  "Contundente",
+  "Da freddo",
+  "Da fulmine",
+  "Da forza",
+  "Da tuono",
+  "Necrotico",
+  "Perforante",
+  "Psichico",
+  "Radiante",
+  "Taglienti",
+  "Veleno",
+  "Fuoco",
+] as const;
+
 export const CONDITIONS = [
   "Accecato",
   "Affascinato",

@@ -1,12 +1,16 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { SheetForm } from "@/components/sheet-form";
-import { getCharacter } from "@/lib/data";
+import { currentMember, getCharacter } from "@/lib/data";
 
 export default async function ModificaPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const row = await getCharacter(id);
+  const [row, member] = await Promise.all([getCharacter(id), currentMember()]);
   if (!row) notFound();
+
+  // Chi non può scrivere non compila un form per poi sbattere contro la RLS.
+  // Il controllo che conta resta quello del database.
+  if (member?.role !== "dm" && row.owner_id !== member?.user_id) redirect(`/scheda/${id}`);
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pt-6 sm:px-6">

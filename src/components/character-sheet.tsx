@@ -29,7 +29,15 @@ import {
   totalLevel,
 } from "@/game/rules.ts";
 
-export function CharacterSheet({ id, c }: { id: string; c: Character }) {
+export function CharacterSheet({
+  id,
+  c,
+  canEdit = false,
+}: {
+  id: string;
+  c: Character;
+  canEdit?: boolean;
+}) {
   const pb = proficiencyBonus(c);
   const hpMax = maxHp(c);
   const slots = spellSlots(c);
@@ -49,13 +57,15 @@ export function CharacterSheet({ id, c }: { id: string; c: Character }) {
               {[c.species, classLine, c.background].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <Link
-            href={`/scheda/${id}/modifica`}
-            data-print="hide"
-            className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
-          >
-            Modifica
-          </Link>
+          {canEdit ? (
+            <Link
+              href={`/scheda/${id}/modifica`}
+              data-print="hide"
+              className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              Modifica
+            </Link>
+          ) : null}
         </div>
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
           <Meta label="Livello" value={totalLevel(c)} />

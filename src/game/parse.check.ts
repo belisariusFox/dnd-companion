@@ -1,0 +1,102 @@
+/**
+ * Controllo dei validatori delle liste: `pnpm check`.
+ * Qui arriva input non fidato, quindi i casi che contano sono quelli sbagliati.
+ */
+import assert from "node:assert/strict";
+import {
+  fromJson,
+  parseAttacks,
+  parseClasses,
+  parseFeatures,
+  parseInventory,
+  parseSpells,
+} from "./parse.ts";
+
+// JSON illeggibile o assente: lista vuota, non un'eccezione.
+assert.deepEqual(fromJson(undefined), []);
+assert.deepEqual(fromJson(""), []);
+assert.deepEqual(fromJson("{non json"), []);
+assert.deepEqual(fromJson('[{"name":"x"}]'), [{ name: "x" }]);
+
+// Roba che non è un array viene ignorata, non fa esplodere niente.
+assert.deepEqual(parseInventory(null), []);
+assert.deepEqual(parseInventory("corda"), []);
+assert.deepEqual(parseInventory({ name: "corda" }), []);
+assert.deepEqual(parseInventory([null, 42, "x"]), []);
+
+// --- Classi ---------------------------------------------------------------
+
+assert.deepEqual(parseClasses([{ classId: "mago", level: 3 }]), [{ classId: "mago", level: 3 }]);
+
+// Classe inventata: scartata, non salvata con un id che romperebbe i calcoli.
+assert.deepEqual(parseClasses([{ classId: "necromante", level: 3 }]), []);
+
+// Livelli fuori scala vengono riportati nell'intervallo legale.
+assert.equal(parseClasses([{ classId: "mago", level: 99 }])[0].level, 20);
+assert.equal(parseClasses([{ classId: "mago", level: -4 }])[0].level, 1);
+assert.equal(parseClasses([{ classId: "mago", level: "tre" }])[0].level, 1);
+assert.equal(parseClasses([{ classId: "mago", level: 3.7 }])[0].level, 3);
+
+// Sottoclasse vuota non finisce nell'oggetto.
+assert.equal("subclass" in parseClasses([{ classId: "mago", level: 1, subclass: "   " }])[0], false);
+assert.equal(parseClasses([{ classId: "mago", level: 1, subclass: " Evocazione " }])[0].subclass, "Evocazione");
+
+// --- Inventario -----------------------------------------------------------
+
+const inv = parseInventory([
+  { id: "a", name: " Corda ", qty: 2, weight: 4.5, equipped: true },
+  { name: "", qty: 1 },
+  { name: "Torcia", qty: -3, weight: -1 },
+]);
+assert.equal(inv.length, 2, "la voce senza nome viene scartata");
+assert.deepEqual(inv[0], { id: "a", name: "Corda", qty: 2, weight: 4.5, equipped: true });
+assert.equal(inv[1].qty, 0, "quantità negativa azzerata");
+assert.equal(inv[1].weight, 0, "peso negativo azzerato");
+assert.equal(inv[1].equipped, false, "booleano assente = false, non undefined");
+assert.equal(typeof inv[1].id, "string", "id generato quando manca");
+assert.ok(inv[1].id.length > 0);
+
+// Un valore non booleano non passa per vero.
+assert.equal(parseInventory([{ name: "x", equipped: "si" }])[0].equipped, false);
+
+// Oltre 200 voci si taglia.
+assert.equal(parseInventory(Array.from({ length: 250 }, (_, i) => ({ name: `o${i}` }))).length, 200);
+
+// --- Attacchi -------------------------------------------------------------
+
+const att = parseAttacks([
+  { name: "Spada", ability: "for", proficient: true, damage: "1d8+3", damageType: "Taglienti", bonus: 1 },
+  { name: "Raggio", ability: "inventata", damageType: "Sarcasmo", bonus: 999 },
+]);
+assert.equal(att[0].damageType, "Taglienti");
+assert.equal(att[1].ability, "for", "caratteristica non valida ricade su Forza");
+assert.equal("damageType" in att[1], false, "tipo di danno inventato scartato");
+assert.equal(att[1].bonus, 20, "bonus limitato");
+assert.equal(parseAttacks([{ name: "x", bonus: -999 }])[0].bonus, -20);
+
+// --- Incantesimi ----------------------------------------------------------
+
+assert.equal(parseSpells([{ name: "Luce", level: 0 }])[0].level, 0, "i trucchetti sono livello 0");
+assert.equal(parseSpells([{ name: "X", level: 12 }])[0].level, 9);
+assert.equal(parseSpells([{ name: "X", level: -2 }])[0].level, 0);
+assert.equal(parseSpells([{ name: "X" }])[0].level, 1, "livello assente = 1");
+
+// --- Privilegi ------------------------------------------------------------
+
+// Senza usi massimi la capacità non ha contatore.
+assert.equal("uses" in parseFeatures([{ name: "Vista nel Buio" }])[0], false);
+assert.equal("uses" in parseFeatures([{ name: "X", uses: { max: 0, used: 3, recharge: "lungo" } }])[0], false);
+
+const feat = parseFeatures([
+  { name: "Imposizione delle Mani", source: "Paladino", uses: { max: 25, used: 30, recharge: "lungo" } },
+  { name: "Canalizzare", uses: { max: 2, used: 1, recharge: "inventato" } },
+]);
+assert.equal(feat[0].uses?.used, 25, "usi spesi non possono superare il massimo");
+assert.equal(feat[0].source, "Paladino");
+assert.equal(feat[1].uses?.recharge, "lungo", "recupero non valido ricade su riposo lungo");
+assert.equal("source" in feat[1], false);
+
+// Testi assurdamente lunghi vengono troncati invece di finire nel database.
+assert.equal(parseInventory([{ name: "x".repeat(500) }])[0].name.length, 120);
+
+console.log("✓ validatori ok");

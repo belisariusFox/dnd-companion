@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { salvaModifiche, type StatoSalvataggio } from "@/app/actions";
 import { ClassRows } from "@/components/class-rows";
+import { AttackRows, FeatureRows, InventoryRows, SpellRows } from "@/components/sheet-lists";
 import { Field, ProficiencySelect, Section, inputClass, numClass } from "@/components/ui";
 import {
   ABILITIES,
@@ -303,6 +304,22 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
             ))}
           </div>
         </fieldset>
+      </Section>
+
+      <Section title="Attacchi">
+        <AttackRows attacks={c.attacks} />
+      </Section>
+
+      <Section title="Incantesimi" aside="slot e CD si calcolano dalla classe">
+        <SpellRows spells={c.spells} />
+      </Section>
+
+      <Section title="Privilegi e capacità">
+        <FeatureRows features={c.features} />
+      </Section>
+
+      <Section title="Equipaggiamento">
+        <InventoryRows items={c.inventory} />
       </Section>
 
       <Section title="Valuta">

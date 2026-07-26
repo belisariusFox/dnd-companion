@@ -43,12 +43,15 @@ export type Spell = {
   notes?: string;
 };
 
+/** Quando tornano gli usi di una capacità. */
+export type Recharge = "breve" | "lungo" | "nessuno";
+
 export type Feature = {
   id: string;
   name: string;
   source?: string;
   /** Usi limitati: consumo e recupero. */
-  uses?: { max: number; used: number; recharge: "breve" | "lungo" | "nessuno" };
+  uses?: { max: number; used: number; recharge: Recharge };
   notes?: string;
 };
 

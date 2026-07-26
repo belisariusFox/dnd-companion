@@ -1,0 +1,150 @@
+import {
+  type Attack,
+  type ClassLevel,
+  type Feature,
+  type InventoryItem,
+  type Recharge,
+  type Spell,
+} from "./character.ts";
+import { ABILITIES, CLASSES, DAMAGE_TYPES } from "./data.ts";
+
+/**
+ * Ricostruzione delle liste della scheda da dati non fidati.
+ *
+ * Il form manda ogni lista come JSON in un campo nascosto, quindi qui arriva
+ * roba che potrebbe avere qualsiasi forma: tipi sbagliati, campi mancanti,
+ * numeri fuori scala, voci in eccesso. Ogni voce viene ricostruita campo per
+ * campo e scartata se non ha almeno un nome.
+ *
+ * Modulo puro, senza FormData e senza React: così `pnpm check` lo verifica.
+ */
+
+export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+export const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+export const int = (v: unknown, fallback = 0) => {
+  const x = Number(v);
+  return Number.isFinite(x) ? Math.trunc(x) : fallback;
+};
+
+export const bool = (v: unknown) => v === true;
+
+const rowId = (v: unknown) =>
+  typeof v === "string" && v.length > 0 && v.length <= 64 ? v : crypto.randomUUID();
+
+/** Nessuna scheda ha 200 voci per lista: il limite tiene a freno il payload. */
+const MAX_ROWS = 200;
+
+function rows(raw: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, MAX_ROWS)
+    .filter((r): r is Record<string, unknown> => typeof r === "object" && r !== null);
+}
+
+function mapRows<T>(raw: unknown, validate: (r: Record<string, unknown>) => T | null): T[] {
+  return rows(raw)
+    .map(validate)
+    .filter((x): x is T => x !== null);
+}
+
+export function parseClasses(raw: unknown): ClassLevel[] {
+  return mapRows<ClassLevel>(raw, (r) => {
+    const classId = str(r.classId, 40);
+    if (!(classId in CLASSES)) return null;
+    const subclass = str(r.subclass, 80);
+    return {
+      classId: classId as ClassLevel["classId"],
+      level: clamp(int(r.level, 1), 1, 20),
+      ...(subclass ? { subclass } : {}),
+    };
+  });
+}
+
+export function parseInventory(raw: unknown): InventoryItem[] {
+  return mapRows<InventoryItem>(raw, (r) => {
+    const name = str(r.name, 120);
+    if (!name) return null;
+    return {
+      id: rowId(r.id),
+      name,
+      qty: clamp(int(r.qty, 1), 0, 9999),
+      weight: clamp(Number(r.weight) || 0, 0, 9999),
+      equipped: bool(r.equipped),
+    };
+  });
+}
+
+export function parseAttacks(raw: unknown): Attack[] {
+  return mapRows<Attack>(raw, (r) => {
+    const name = str(r.name, 120);
+    if (!name) return null;
+    const ability = str(r.ability, 10);
+    const damageType = str(r.damageType, 40);
+    return {
+      id: rowId(r.id),
+      name,
+      ability: (ABILITIES as readonly string[]).includes(ability)
+        ? (ability as Attack["ability"])
+        : "for",
+      proficient: bool(r.proficient),
+      bonus: clamp(int(r.bonus, 0), -20, 20),
+      damage: str(r.damage, 40),
+      ...((DAMAGE_TYPES as readonly string[]).includes(damageType) ? { damageType } : {}),
+    };
+  });
+}
+
+export function parseSpells(raw: unknown): Spell[] {
+  return mapRows<Spell>(raw, (r) => {
+    const name = str(r.name, 120);
+    if (!name) return null;
+    return {
+      id: rowId(r.id),
+      name,
+      level: clamp(int(r.level, 1), 0, 9),
+      prepared: bool(r.prepared),
+      concentration: bool(r.concentration),
+      ritual: bool(r.ritual),
+    };
+  });
+}
+
+const RECHARGES: readonly Recharge[] = ["breve", "lungo", "nessuno"];
+
+export function parseFeatures(raw: unknown): Feature[] {
+  return mapRows<Feature>(raw, (r) => {
+    const name = str(r.name, 120);
+    if (!name) return null;
+    const source = str(r.source, 80);
+    const uses = r.uses as Record<string, unknown> | undefined;
+    const max = uses ? clamp(int(uses.max, 0), 0, 999) : 0;
+    const recharge = str(uses?.recharge, 20) as Recharge;
+
+    return {
+      id: rowId(r.id),
+      name,
+      ...(source ? { source } : {}),
+      ...(max > 0
+        ? {
+            uses: {
+              max,
+              used: clamp(int(uses?.used, 0), 0, max),
+              recharge: RECHARGES.includes(recharge) ? recharge : "lungo",
+            },
+          }
+        : {}),
+    };
+  });
+}
+
+/** Un campo nascosto contiene JSON: se è illeggibile la lista diventa vuota, non un errore. */
+export function fromJson(value: string | undefined | null): unknown {
+  if (!value) return [];
+  try {
+    return JSON.parse(value);
+  } catch {
+    return [];
+  }
+}

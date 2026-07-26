@@ -2,13 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { emptyCharacter, type Character, type ClassLevel, type Proficiency } from "@/game/character.ts";
+import { emptyCharacter, type Character, type Proficiency } from "@/game/character.ts";
+import {
+  fromJson,
+  parseAttacks,
+  parseClasses,
+  parseFeatures,
+  parseInventory,
+  parseSpells,
+} from "@/game/parse.ts";
 import {
   ABILITIES,
   ALIGNMENTS,
   ARMORS,
   BACKGROUNDS,
-  CLASSES,
   CONDITIONS,
   CURRENCY,
   EXHAUSTION_MAX,
@@ -109,6 +116,11 @@ function prof(fd: FormData, name: string): Proficiency {
   return n === 1 || n === 2 ? n : 0;
 }
 
+/** Legge una lista dal campo nascosto e la ricostruisce con il validatore di turno. */
+function list<T>(fd: FormData, name: string, parse: (raw: unknown) => T[]): T[] {
+  return parse(fromJson(fd.get(name)?.toString()));
+}
+
 export type StatoSalvataggio = { errore?: string };
 
 /**
@@ -133,19 +145,7 @@ export async function salvaModifiche(
 
   const previous = row.data as Character;
 
-  // Classi: tre array paralleli, ricomposti per indice.
-  const ids = formData.getAll("classeId").map(String);
-  const levels = formData.getAll("classeLivello").map((v) => clamp(Number(v) || 1, 1, 20));
-  const subclasses = formData.getAll("classeSottoclasse").map((v) => String(v).trim());
-
-  const classes: ClassLevel[] = ids
-    .map((classId, i) => ({
-      classId: classId as ClassLevel["classId"],
-      level: levels[i] ?? 1,
-      ...(subclasses[i] ? { subclass: subclasses[i] } : {}),
-    }))
-    .filter((cl) => cl.classId in CLASSES);
-
+  const classes = list(formData, "classi", parseClasses);
   if (classes.length === 0) return { errore: "Serve almeno una classe." };
 
   const totale = classes.reduce((sum, cl) => sum + cl.level, 0);
@@ -204,6 +204,10 @@ export async function salvaModifiche(
         .map((k) => [k, Math.max(0, num(formData, `valuta.${k}`, 0))] as const)
         .filter(([, v]) => v > 0),
     ),
+    inventory: list(formData, "inventario", parseInventory),
+    attacks: list(formData, "attacchi", parseAttacks),
+    spells: list(formData, "incantesimi", parseSpells),
+    features: list(formData, "privilegi", parseFeatures),
     proficiencies: {
       armi: splitLines(formData, "armi"),
       armature: splitLines(formData, "armature"),
