@@ -139,6 +139,71 @@ export const CLASSES = {
 
 export type ClassId = keyof typeof CLASSES;
 
+/** Specie del PHB 2024. Nomi italiani, chiavi stabili per il database. */
+export const SPECIES = {
+  aasimar: "Aasimar",
+  dragonide: "Dragonide",
+  nano: "Nano",
+  elfo: "Elfo",
+  gnomo: "Gnomo",
+  golia: "Golia",
+  halfling: "Halfling",
+  umano: "Umano",
+  orco: "Orco",
+  tiefling: "Tiefling",
+} as const;
+
+export type SpeciesId = keyof typeof SPECIES;
+
+/** I 16 background del PHB 2024. */
+export const BACKGROUNDS = {
+  accolito: "Accolito",
+  artigiano: "Artigiano",
+  ciarlatano: "Ciarlatano",
+  contadino: "Contadino",
+  criminale: "Criminale",
+  eremita: "Eremita",
+  guardia: "Guardia",
+  guida: "Guida",
+  intrattenitore: "Intrattenitore",
+  marinaio: "Marinaio",
+  mercante: "Mercante",
+  nobile: "Nobile",
+  saggio: "Saggio",
+  scriba: "Scriba",
+  soldato: "Soldato",
+  viandante: "Viandante",
+} as const;
+
+export type BackgroundId = keyof typeof BACKGROUNDS;
+
+/** Lingue: tabelle Standard e Rare del manuale. */
+export const LANGUAGES = {
+  standard: [
+    "Comune",
+    "Linguaggio dei Segni Comune",
+    "Draconico",
+    "Nanico",
+    "Elfico",
+    "Gigante",
+    "Gnomesco",
+    "Goblin",
+    "Halfling",
+    "Orchesco",
+  ],
+  rare: [
+    "Abissale",
+    "Celestiale",
+    "Linguaggio Profondo",
+    "Druidico",
+    "Infernale",
+    "Primordiale",
+    "Silvano",
+    "Gergo Ladresco",
+    "Sottocomune",
+  ],
+} as const;
+
 export const ARMORS = {
   imbottita: { label: "Imbottita", type: "leggera", base: 11, stealthDisadvantage: true },
   cuoio: { label: "Cuoio", type: "leggera", base: 11 },

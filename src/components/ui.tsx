@@ -129,4 +129,49 @@ export function ConditionPill({ name }: { name: string }) {
   );
 }
 
+/**
+ * Classi condivise dai controlli. Una stringa invece di un componente per tipo:
+ * i campi nativi vanno già bene, serve solo che si somiglino tutti.
+ */
+export const inputClass =
+  "min-h-11 w-full rounded-md border-0 border-b-2 border-rule bg-paper-sunken px-2.5 text-[1rem] transition-colors duration-150 focus:border-accent focus:outline-none";
+
+export const numClass = `${inputClass} num text-right tabular-nums`;
+
+/** Campo di form: etichetta in maiuscoletto sopra il controllo. */
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  children,
+  className = "",
+}: {
+  label: string;
+  htmlFor?: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-col gap-1 ${className}`}>
+      <label htmlFor={htmlFor} className="label-caps">
+        {label}
+      </label>
+      {children}
+      {hint ? <span className="text-[0.75rem] text-ink-faint">{hint}</span> : null}
+    </div>
+  );
+}
+
+/** Competenza a tre stati. Un select nativo: sul telefono apre la rotella di sistema. */
+export function ProficiencySelect({ name, value }: { name: string; value: 0 | 1 | 2 }) {
+  return (
+    <select name={name} defaultValue={String(value)} className={`${inputClass} w-auto min-w-24`}>
+      <option value="0">—</option>
+      <option value="1">Competente</option>
+      <option value="2">Maestria</option>
+    </select>
+  );
+}
+
 export { sign };

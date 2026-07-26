@@ -2,7 +2,23 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { emptyCharacter, type Character } from "@/game/character.ts";
+import { emptyCharacter, type Character, type ClassLevel, type Proficiency } from "@/game/character.ts";
+import {
+  ABILITIES,
+  ALIGNMENTS,
+  ARMORS,
+  BACKGROUNDS,
+  CLASSES,
+  CONDITIONS,
+  CURRENCY,
+  EXHAUSTION_MAX,
+  SKILLS,
+  SPECIES,
+  type BackgroundId,
+  type CurrencyId,
+  type SkillId,
+  type SpeciesId,
+} from "@/game/data.ts";
 import { maxHp } from "@/game/rules.ts";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -71,6 +87,155 @@ export async function salvaScheda(id: string, character: Character) {
   if (error) throw new Error(`Salvataggio fallito: ${error.message}`);
   revalidatePath(`/scheda/${id}`);
   revalidatePath("/");
+}
+
+// --- Modifica della scheda ------------------------------------------------
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+function num(fd: FormData, name: string, fallback: number): number {
+  const raw = fd.get(name);
+  if (raw === null || raw === "") return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function text(fd: FormData, name: string): string {
+  return String(fd.get(name) ?? "").trim();
+}
+
+function prof(fd: FormData, name: string): Proficiency {
+  const n = num(fd, name, 0);
+  return n === 1 || n === 2 ? n : 0;
+}
+
+export type StatoSalvataggio = { errore?: string };
+
+/**
+ * Salva la scheda dal form. Tutto ciò che arriva dal browser viene validato qui:
+ * la RLS decide *chi* può scrivere, non *cosa* è un valore sensato.
+ * Liste (inventario, incantesimi, attacchi, privilegi) e override non passano
+ * da questo form: si conservano quelli già salvati.
+ */
+export async function salvaModifiche(
+  id: string,
+  _prev: StatoSalvataggio,
+  formData: FormData,
+): Promise<StatoSalvataggio> {
+  const supabase = await supabaseServer();
+
+  const { data: row, error: readError } = await supabase
+    .from("characters")
+    .select("data")
+    .eq("id", id)
+    .single();
+  if (readError) return { errore: `Lettura fallita: ${readError.message}` };
+
+  const previous = row.data as Character;
+
+  // Classi: tre array paralleli, ricomposti per indice.
+  const ids = formData.getAll("classeId").map(String);
+  const levels = formData.getAll("classeLivello").map((v) => clamp(Number(v) || 1, 1, 20));
+  const subclasses = formData.getAll("classeSottoclasse").map((v) => String(v).trim());
+
+  const classes: ClassLevel[] = ids
+    .map((classId, i) => ({
+      classId: classId as ClassLevel["classId"],
+      level: levels[i] ?? 1,
+      ...(subclasses[i] ? { subclass: subclasses[i] } : {}),
+    }))
+    .filter((cl) => cl.classId in CLASSES);
+
+  if (classes.length === 0) return { errore: "Serve almeno una classe." };
+
+  const totale = classes.reduce((sum, cl) => sum + cl.level, 0);
+  if (totale > 20) return { errore: `${totale} livelli in totale: il massimo è 20.` };
+
+  const abilities = Object.fromEntries(
+    ABILITIES.map((a) => [a, clamp(num(formData, `car.${a}`, 10), 1, 30)]),
+  ) as Character["abilities"];
+
+  const saves = Object.fromEntries(
+    ABILITIES.map((a) => [a, prof(formData, `ts.${a}`)]),
+  ) as Character["saves"];
+
+  const skills = Object.fromEntries(
+    (Object.keys(SKILLS) as SkillId[])
+      .map((s) => [s, prof(formData, `skill.${s}`)] as const)
+      .filter(([, p]) => p > 0),
+  ) as Character["skills"];
+
+  const armorRaw = text(formData, "armatura");
+  const armor = armorRaw in ARMORS ? (armorRaw as Character["armor"]) : null;
+
+  const udRaw = text(formData, "difesaSenzaArmatura");
+  const unarmoredDefense = udRaw === "barbaro" || udRaw === "monaco" ? udRaw : null;
+
+  const speciesRaw = text(formData, "specie");
+  const backgroundRaw = text(formData, "background");
+  const alignmentRaw = text(formData, "allineamento");
+
+  const next: Character = {
+    ...previous,
+    name: text(formData, "nome") || "Senza nome",
+    playerName: text(formData, "giocatore") || undefined,
+    species: speciesRaw in SPECIES ? SPECIES[speciesRaw as SpeciesId] : undefined,
+    background: backgroundRaw in BACKGROUNDS ? BACKGROUNDS[backgroundRaw as BackgroundId] : undefined,
+    alignment: (ALIGNMENTS as readonly string[]).includes(alignmentRaw) ? alignmentRaw : undefined,
+    xp: Math.max(0, num(formData, "px", 0)),
+    classes,
+    abilities,
+    saves,
+    skills,
+    armor,
+    shield: formData.get("scudo") === "on",
+    acBonus: num(formData, "bonusCa", 0),
+    unarmoredDefense,
+    baseSpeed: clamp(num(formData, "velocita", 9), 0, 100),
+    hp: {
+      current: Math.max(0, num(formData, "pfAttuali", previous.hp.current)),
+      temp: Math.max(0, num(formData, "pfTemporanei", 0)),
+      ...(num(formData, "pfTirati", 0) > 0 ? { rolledMax: num(formData, "pfTirati", 0) } : {}),
+    },
+    exhaustion: clamp(num(formData, "esaurimento", 0), 0, EXHAUSTION_MAX),
+    conditions: formData.getAll("condizione").map(String).filter((c) => (CONDITIONS as readonly string[]).includes(c)),
+    currency: Object.fromEntries(
+      (Object.keys(CURRENCY) as CurrencyId[])
+        .map((k) => [k, Math.max(0, num(formData, `valuta.${k}`, 0))] as const)
+        .filter(([, v]) => v > 0),
+    ),
+    proficiencies: {
+      armi: splitLines(formData, "armi"),
+      armature: splitLines(formData, "armature"),
+      strumenti: splitLines(formData, "strumenti"),
+      lingue: formData.getAll("lingua").map(String),
+    },
+    personality: text(formData, "tratti") || undefined,
+    ideals: text(formData, "ideali") || undefined,
+    bonds: text(formData, "legami") || undefined,
+    flaws: text(formData, "difetti") || undefined,
+    backstory: text(formData, "storia") || undefined,
+    allies: text(formData, "alleati") || undefined,
+    notes: text(formData, "note") || undefined,
+  };
+
+  const { error } = await supabase
+    .from("characters")
+    .update({ name: next.name, data: next })
+    .eq("id", id);
+  if (error) return { errore: `Salvataggio fallito: ${error.message}` };
+
+  revalidatePath(`/scheda/${id}`);
+  revalidatePath("/");
+  redirect(`/scheda/${id}`);
+}
+
+/** Campi a elenco: una voce per riga, più veloce da compilare al telefono di N input. */
+function splitLines(fd: FormData, name: string): string[] {
+  return String(fd.get(name) ?? "")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /**
