@@ -1,12 +1,13 @@
 import {
   type Attack,
   type ClassLevel,
+  type CustomClass,
   type Feature,
   type InventoryItem,
   type Recharge,
   type Spell,
 } from "./character.ts";
-import { ABILITIES, CLASSES, DAMAGE_TYPES } from "./data.ts";
+import { ABILITIES, CLASSES, DAMAGE_TYPES, type Ability, type CasterKind } from "./data.ts";
 
 /**
  * Ricostruzione delle liste della scheda da dati non fidati.
@@ -49,16 +50,56 @@ function mapRows<T>(raw: unknown, validate: (r: Record<string, unknown>) => T | 
     .filter((x): x is T => x !== null);
 }
 
+const CASTERS: readonly CasterKind[] = ["full", "half", "third", "pact", "none"];
+
+/**
+ * Classe fuori manuale. Va ricostruita come tutto il resto: qui arrivano i
+ * numeri che poi finiscono nei calcoli dei PF e degli slot, quindi un dado vita
+ * inventato o una progressione sconosciuta non devono passare.
+ */
+function parseCustomClass(raw: unknown): CustomClass | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+
+  const label = str(r.label, 60);
+  if (!label) return null;
+
+  const caster = str(r.caster, 10) as CasterKind;
+  const ability = str(r.spellcastingAbility, 10);
+
+  return {
+    label,
+    // Le taglie di dado vita esistenti: un d7 non è un dado vita.
+    hitDie: [6, 8, 10, 12].includes(int(r.hitDie, 8)) ? int(r.hitDie, 8) : 8,
+    saves: Array.isArray(r.saves)
+      ? (r.saves.map(String).filter((s) => (ABILITIES as readonly string[]).includes(s)) as Ability[])
+      : [],
+    caster: CASTERS.includes(caster) ? caster : "none",
+    spellcastingAbility: (ABILITIES as readonly string[]).includes(ability)
+      ? (ability as Ability)
+      : null,
+  };
+}
+
 export function parseClasses(raw: unknown): ClassLevel[] {
   return mapRows<ClassLevel>(raw, (r) => {
     const classId = str(r.classId, 40);
-    if (!(classId in CLASSES)) return null;
+    if (!classId) return null;
+
     const subclass = str(r.subclass, 80);
-    return {
-      classId: classId as ClassLevel["classId"],
-      level: clamp(int(r.level, 1), 1, 20),
-      ...(subclass ? { subclass } : {}),
-    };
+    const level = clamp(int(r.level, 1), 1, 20);
+
+    // Classe ufficiale: i suoi numeri stanno in data.ts, non nella scheda.
+    if (classId in CLASSES) {
+      return { classId, level, ...(subclass ? { subclass } : {}) };
+    }
+
+    // Fuori manuale: senza i propri numeri la riga non serve a niente e i
+    // calcoli userebbero valori inventati.
+    const custom = parseCustomClass(r.custom);
+    if (!custom) return null;
+
+    return { classId, level, custom, ...(subclass ? { subclass } : {}) };
   });
 }
 

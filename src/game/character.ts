@@ -1,15 +1,60 @@
-import type { Ability, ArmorId, ClassId, CurrencyId, SkillId } from "./data.ts";
+import { CLASSES, type Ability, type ArmorId, type CasterKind, type CurrencyId, type SkillId } from "./data.ts";
+
+/**
+ * I numeri che servono ai calcoli per una classe. Le dodici ufficiali stanno in
+ * `data.ts`; le classi di terze parti (il Pugilist, per esempio) portano gli
+ * stessi campi dentro la scheda.
+ */
+export type ClassInfo = {
+  label: string;
+  hitDie: number;
+  saves: readonly Ability[];
+  caster: CasterKind;
+  spellcastingAbility: Ability | null;
+};
+
+/**
+ * Classe fuori manuale, con i suoi numeri salvati **nella scheda** e non in una
+ * tabella a parte.
+ *
+ * Così i calcoli restano funzioni pure che non interrogano il database, e una
+ * scheda continua a funzionare anche se il DM cambia o cancella la classe
+ * personalizzata dopo. Il prezzo è che modificare la classe non aggiorna le
+ * schede già create: per cinque giocatori è un prezzo che conviene pagare.
+ */
+export type CustomClass = ClassInfo;
 
 /** Livello di competenza in una prova: nessuna, competente, esperto (raddoppia il BC). */
 export type Proficiency = 0 | 1 | 2;
 
 export type ClassLevel = {
-  classId: ClassId;
+  /** Chiave di una classe ufficiale, oppure un identificativo libero se `custom` è presente. */
+  classId: string;
   level: number;
   subclass?: string;
   /** Sovrascrive la progressione da lanciatore della classe (es. Cavaliere Mistico → "third"). */
   casterOverride?: "third" | null;
+  /** Presente solo per le classi fuori manuale. */
+  custom?: CustomClass;
 };
+
+/** Classe sconosciuta e senza dati propri: si comporta come un d8 senza magia. */
+const FALLBACK_CLASS: ClassInfo = {
+  label: "Classe sconosciuta",
+  hitDie: 8,
+  saves: [],
+  caster: "none",
+  spellcastingAbility: null,
+};
+
+/**
+ * Dati di una classe, ufficiale o personalizzata. Unico punto in cui si risolve
+ * un `classId`: i calcoli chiamano questa e non guardano più le tabelle.
+ */
+export function classInfo(cl: ClassLevel): ClassInfo {
+  const ufficiale = (CLASSES as Record<string, ClassInfo | undefined>)[cl.classId];
+  return ufficiale ?? cl.custom ?? FALLBACK_CLASS;
+}
 
 export type InventoryItem = {
   id: string;

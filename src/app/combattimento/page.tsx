@@ -2,7 +2,7 @@ import Link from "next/link";
 import { avviaScontro } from "@/app/actions";
 import { EncounterBoard } from "@/components/encounter-board";
 import { Realtime } from "@/components/realtime";
-import { CLASSES } from "@/game/data.ts";
+import { classInfo } from "@/game/character.ts";
 import { maxHp, totalLevel } from "@/game/rules.ts";
 import { activeEncounter, currentMember, listCharacters, listMonsters } from "@/lib/data";
 
@@ -109,7 +109,7 @@ function Gruppo({
                 <span className="block truncate text-[1rem]">{c.name}</span>
                 <span className="label-caps">
                   {[
-                    c.classes.map((cl) => `${CLASSES[cl.classId].label} ${cl.level}`).join(" / "),
+                    c.classes.map((cl) => `${classInfo(cl).label} ${cl.level}`).join(" / "),
                     `liv. ${totalLevel(c)}`,
                     `PF ${c.hp.current}/${maxHp(c).value}`,
                   ]

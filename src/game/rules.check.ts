@@ -3,12 +3,13 @@
  * Se un calcolo si rompe, questo file fallisce con la riga esatta.
  */
 import assert from "node:assert/strict";
-import { emptyCharacter, type Character } from "./character.ts";
+import { classInfo, emptyCharacter, type Character } from "./character.ts";
 import {
   abilityMod,
   armorClass,
   carryCapacity,
   casterLevel,
+  hitDice,
   initiative,
   longRest,
   maxHp,
@@ -20,6 +21,7 @@ import {
   spellAttackBonus,
   spellSaveDC,
   spellSlots,
+  spellcastingAbility,
 } from "./rules.ts";
 
 function make(patch: Partial<Character>): Character {
@@ -92,6 +94,47 @@ const multi = make({
   abilities: { for: 14, des: 14, cos: 12, int: 16, sag: 10, car: 10 },
 });
 assert.equal(maxHp(multi).value, 35, "10 + 12 guerriero, 8 mago, +5 COS");
+
+// --- Classi fuori manuale: i calcoli le trattano come le ufficiali ---------
+
+// Pugilist (terze parti): d8, tiri salvezza Forza e Costituzione, nessuna magia.
+const pugilistClass = {
+  label: "Pugilist",
+  hitDie: 8,
+  saves: ["for", "cos"] as const,
+  caster: "none" as const,
+  spellcastingAbility: null,
+};
+
+const pugilist = make({
+  classes: [{ classId: "fuori-manuale", level: 3, custom: pugilistClass }],
+  abilities: { for: 17, des: 13, cos: 15, int: 8, sag: 12, car: 10 },
+  saves: { for: 1, des: 0, cos: 1, int: 0, sag: 0, car: 0 },
+});
+
+assert.equal(classInfo(pugilist.classes[0]).label, "Pugilist");
+assert.equal(maxHp(pugilist).value, 8 + 5 + 5 + 2 * 3, "d8 pieno + 2 livelli da 5 + COS×3");
+assert.deepEqual(hitDice(pugilist), [{ die: 8, total: 3, used: 0 }]);
+assert.equal(saveBonus(pugilist, "for").value, 3 + 2, "+3 FOR +2 competenza");
+assert.deepEqual(spellSlots(pugilist), new Array(9).fill(0), "nessuno slot");
+assert.equal(spellSaveDC(pugilist).value, 0, "niente magia, niente CD");
+
+// Multiclasse fra ufficiale e fuori manuale: il dado pieno va alla prima classe.
+const misto = make({
+  classes: [
+    { classId: "fuori-manuale", level: 2, custom: pugilistClass },
+    { classId: "mago", level: 3 },
+  ],
+  abilities: { for: 14, des: 12, cos: 12, int: 16, sag: 10, car: 10 },
+});
+assert.equal(maxHp(misto).value, 8 + 5 + 12 + 5, "8+5 Pugilist, 3×4 Mago, +1 COS × 5 livelli");
+assert.equal(casterLevel(misto), 3, "solo i livelli da Mago contano per gli slot");
+assert.equal(spellcastingAbility(misto), "int");
+
+// Una classe sconosciuta senza dati propri non fa esplodere i calcoli.
+const rotta = make({ classes: [{ classId: "sparita", level: 4 }] });
+assert.equal(classInfo(rotta.classes[0]).label, "Classe sconosciuta");
+assert.equal(maxHp(rotta).value, 8 + 5 * 3, "ricade sul d8 invece di lanciare un errore");
 
 // Livello da incantatore: mezzi per eccesso, terzi per difetto (PHB 2024)
 const casterOf = (classes: Character["classes"]) => casterLevel(make({ classes }));

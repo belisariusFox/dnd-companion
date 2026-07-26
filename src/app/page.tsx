@@ -3,7 +3,7 @@ import { creaPersonaggio, esci } from "@/app/actions";
 import { Realtime } from "@/components/realtime";
 import { ConditionToggles, HpStepper } from "@/components/table-controls";
 import { ConditionPill, sign } from "@/components/ui";
-import { CLASSES } from "@/game/data.ts";
+import { classInfo } from "@/game/character.ts";
 import { activeCombatant } from "@/game/encounter.ts";
 import { armorClass, initiative, maxHp, passivePerception, totalLevel } from "@/game/rules.ts";
 import { activeEncounter, currentMember, listCharacters } from "@/lib/data";
@@ -82,7 +82,7 @@ export default async function PartyPage() {
                     <p className="truncate text-[0.8125rem] text-ink-muted">
                       {[
                         c.species,
-                        c.classes.map((cl) => `${CLASSES[cl.classId].label} ${cl.level}`).join(" / "),
+                        c.classes.map((cl) => `${classInfo(cl).label} ${cl.level}`).join(" / "),
                         `liv. ${totalLevel(c)}`,
                       ]
                         .filter(Boolean)

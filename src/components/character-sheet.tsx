@@ -16,9 +16,9 @@ import {
   SlotDots,
   UsesCounter,
 } from "@/components/sheet-resources";
-import { ABILITIES, ABILITY_LABEL, CLASSES, SKILLS, type SkillId } from "@/game/data.ts";
+import { ABILITIES, ABILITY_LABEL, SKILLS, type SkillId } from "@/game/data.ts";
 import { deathOutcome } from "@/game/resources.ts";
-import type { Character } from "@/game/character.ts";
+import { classInfo, type Character } from "@/game/character.ts";
 import {
   abilityMod,
   armorClass,
@@ -73,8 +73,9 @@ export function CharacterSheet({
   const hpMax = maxHp(c);
   const slots = spellSlots(c);
   const dice = hitDice(c);
+  const pesoTracciato = c.inventory.some((it) => (it.weight ?? 0) > 0);
   const classLine = c.classes
-    .map((cl) => `${CLASSES[cl.classId].label} ${cl.level}${cl.subclass ? ` · ${cl.subclass}` : ""}`)
+    .map((cl) => `${classInfo(cl).label} ${cl.level}${cl.subclass ? ` · ${cl.subclass}` : ""}`)
     .join(" / ");
 
   return (
@@ -286,13 +287,18 @@ export function CharacterSheet({
             </Section>
           ) : null}
 
-          <Section title="Equipaggiamento" aside={`${carriedWeight(c)} / ${carryCapacity(c).value} lb`}>
+          {/* Il peso è una regola vera (Forza × 15) ma quasi nessun tavolo la usa:
+              se nessun oggetto ha un peso, la capacità è solo rumore e sparisce. */}
+          <Section
+            title="Equipaggiamento"
+            aside={pesoTracciato ? `${carriedWeight(c)} / ${carryCapacity(c).value} lb` : undefined}
+          >
             {c.inventory.map((it) => (
               <Row
                 key={it.id}
-                label={`${it.name}${it.qty > 1 ? ` ×${it.qty}` : ""}`}
+                label={it.name}
                 hint={it.equipped ? "indossato" : undefined}
-                value={`${(it.weight ?? 0) * it.qty} lb`}
+                value={pesoTracciato ? `${(it.weight ?? 0) * it.qty} lb` : `×${it.qty}`}
               />
             ))}
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-rule pt-3">

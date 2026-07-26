@@ -37,6 +37,46 @@ assert.equal(parseClasses([{ classId: "mago", level: -4 }])[0].level, 1);
 assert.equal(parseClasses([{ classId: "mago", level: "tre" }])[0].level, 1);
 assert.equal(parseClasses([{ classId: "mago", level: 3.7 }])[0].level, 3);
 
+// --- Classi fuori manuale -------------------------------------------------
+
+// Il Pugilist non sta nel PHB: senza i suoi numeri la riga non serve a niente.
+assert.deepEqual(parseClasses([{ classId: "pugilist", level: 3 }]), []);
+
+const pugilist = parseClasses([
+  {
+    classId: "fuori-manuale",
+    level: 3,
+    custom: { label: "Pugilist", hitDie: 8, saves: ["for", "cos"], caster: "none" },
+  },
+]);
+assert.equal(pugilist.length, 1);
+assert.equal(pugilist[0].custom?.label, "Pugilist");
+assert.equal(pugilist[0].custom?.hitDie, 8);
+assert.deepEqual(pugilist[0].custom?.saves, ["for", "cos"]);
+assert.equal(pugilist[0].custom?.spellcastingAbility, null);
+
+// Senza nome non è una classe.
+assert.deepEqual(parseClasses([{ classId: "x", level: 1, custom: { label: "  " } }]), []);
+
+// Un d7 non esiste: ricade sul d8 invece di entrare nei calcoli dei PF.
+const strana = parseClasses([
+  { classId: "x", level: 1, custom: { label: "Strana", hitDie: 7, caster: "magica" } },
+]);
+assert.equal(strana[0].custom?.hitDie, 8);
+assert.equal(strana[0].custom?.caster, "none", "progressione inventata: nessuna magia");
+
+// Tiri salvezza inventati vengono scartati uno per uno.
+const misti = parseClasses([
+  { classId: "x", level: 1, custom: { label: "Mista", saves: ["for", "fantasia", "car"] } },
+]);
+assert.deepEqual(misti[0].custom?.saves, ["for", "car"]);
+
+// Una classe ufficiale non porta dati propri, anche se glieli passi.
+const ufficiale = parseClasses([
+  { classId: "mago", level: 2, custom: { label: "Finto", hitDie: 12 } },
+]);
+assert.equal("custom" in ufficiale[0], false, "i numeri del Mago stanno in data.ts");
+
 // Sottoclasse vuota non finisce nell'oggetto.
 assert.equal("subclass" in parseClasses([{ classId: "mago", level: 1, subclass: "   " }])[0], false);
 assert.equal(parseClasses([{ classId: "mago", level: 1, subclass: " Evocazione " }])[0].subclass, "Evocazione");

@@ -1,6 +1,5 @@
 import {
   ARMORS,
-  CLASSES,
   DEX_CAP_BY_ARMOR_TYPE,
   EXHAUSTION_D20_PENALTY_PER_LEVEL,
   PACT_MAGIC,
@@ -10,7 +9,7 @@ import {
   type Ability,
   type SkillId,
 } from "./data.ts";
-import type { Character, DerivedKey } from "./character.ts";
+import { classInfo, type Character, type DerivedKey } from "./character.ts";
 
 /**
  * Valore derivato: sempre calcolato, sempre forzabile a mano.
@@ -133,12 +132,12 @@ export function passivePerception(c: Character): Derived {
 
 /** Classe che determina l'attributo da incantatore: la prima con progressione magica. */
 function castingClass(c: Character) {
-  return c.classes.find((cl) => CLASSES[cl.classId].spellcastingAbility !== null) ?? null;
+  return c.classes.find((cl) => classInfo(cl).spellcastingAbility !== null) ?? null;
 }
 
 export function spellcastingAbility(c: Character): Ability | null {
   const cl = castingClass(c);
-  return cl ? CLASSES[cl.classId].spellcastingAbility : null;
+  return cl ? classInfo(cl).spellcastingAbility : null;
 }
 
 export function spellSaveDC(c: Character): Derived {
@@ -178,16 +177,16 @@ export function maxHp(c: Character): Derived {
   let firstClassDone = false;
 
   for (const cl of c.classes) {
-    const die = CLASSES[cl.classId].hitDie;
+    const die = classInfo(cl).hitDie;
     const perLevel = die / 2 + 1;
     if (!firstClassDone) {
       total += die + perLevel * (cl.level - 1);
-      parts.push(`${die} (1° liv. ${CLASSES[cl.classId].label})`);
+      parts.push(`${die} (1° liv. ${classInfo(cl).label})`);
       if (cl.level > 1) parts.push(`+${perLevel * (cl.level - 1)} (${cl.level - 1}× ${perLevel})`);
       firstClassDone = true;
     } else {
       total += perLevel * cl.level;
-      parts.push(`+${perLevel * cl.level} (${CLASSES[cl.classId].label} ${cl.level}× ${perLevel})`);
+      parts.push(`+${perLevel * cl.level} (${classInfo(cl).label} ${cl.level}× ${perLevel})`);
     }
   }
 
@@ -205,7 +204,7 @@ export function maxHp(c: Character): Derived {
 export function hitDice(c: Character): { die: number; total: number; used: number }[] {
   const byDie = new Map<number, number>();
   for (const cl of c.classes) {
-    const die = CLASSES[cl.classId].hitDie;
+    const die = classInfo(cl).hitDie;
     byDie.set(die, (byDie.get(die) ?? 0) + cl.level);
   }
   return [...byDie.entries()]
@@ -223,7 +222,7 @@ export function casterLevel(c: Character): number {
   let third = 0;
 
   for (const cl of c.classes) {
-    const kind = cl.casterOverride ?? CLASSES[cl.classId].caster;
+    const kind = cl.casterOverride ?? classInfo(cl).caster;
     if (kind === "full") full += cl.level;
     else if (kind === "half") half += cl.level;
     else if (kind === "third") third += cl.level;
