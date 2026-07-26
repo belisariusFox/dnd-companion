@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { emptyCharacter, type Character } from "@/game/character.ts";
 import { maxHp } from "@/game/rules.ts";
+import { BUCKET_MANUALI } from "@/lib/storage";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -99,4 +100,113 @@ export async function aggiornaPf(id: string, current: number, temp = 0) {
 
   revalidatePath(`/scheda/${id}`);
   revalidatePath("/");
+}
+
+// ---------------------------------------------------------------------------
+// Manuali
+// ---------------------------------------------------------------------------
+
+export type StatoManuale = { errore?: string; id?: string; salvato?: boolean };
+
+/** 42501 = riga bloccata dalla RLS: qui vuol dire sempre "non sei il DM". */
+function soloIlDm(error: { code?: string; message: string }, cosa: string): string {
+  return error.code === "42501" ? `Solo il DM può ${cosa}.` : error.message;
+}
+
+/**
+ * Il PDF lo carica il browser direttamente nel bucket: i manuali pesano decine
+ * di MB e una server action accetta 1 MB. Qui arriva solo il percorso del file
+ * già caricato, oppure il link a un PDF che vive altrove.
+ */
+export async function aggiungiManuale(
+  _prev: StatoManuale,
+  formData: FormData,
+): Promise<StatoManuale> {
+  const title = String(formData.get("titolo") ?? "").trim();
+  const percorso = String(formData.get("percorso") ?? "").trim();
+  const url = String(formData.get("url") ?? "").trim();
+
+  if (!title) return { errore: "Serve un titolo." };
+  if (!percorso && !url) return { errore: "Serve un PDF: carica un file o incolla un link." };
+  if (url && !url.startsWith("https://")) return { errore: "Il link deve iniziare con https://." };
+
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const riga = {
+    title,
+    kind: percorso ? "file" : "link",
+    storage_path: percorso || null,
+    external_url: percorso ? null : url,
+    added_by: user.id,
+  };
+
+  const { data, error } = await supabase.from("manuals").insert(riga).select("id").single();
+  if (error) return { errore: soloIlDm(error, "aggiungere manuali") };
+
+  revalidatePath("/manuali");
+  return { id: data.id };
+}
+
+/** Titolo, scarto delle pagine e indice: tutto quello che si corregge nel tempo. */
+export async function salvaManuale(
+  id: string,
+  _prev: StatoManuale,
+  formData: FormData,
+): Promise<StatoManuale> {
+  const title = String(formData.get("titolo") ?? "").trim();
+  if (!title) return { errore: "Serve un titolo." };
+
+  const scarto = Number(formData.get("scarto") ?? 0);
+  if (!Number.isFinite(scarto)) return { errore: "Lo scarto è un numero di pagine." };
+
+  // Il campo c'è solo per i manuali che vivono altrove: un link sbagliato si
+  // corregge senza buttare via l'indice.
+  const url = String(formData.get("url") ?? "").trim();
+  if (url && !url.startsWith("https://")) return { errore: "Il link deve iniziare con https://." };
+
+  const supabase = await supabaseServer();
+  // Un update bloccato dalla RLS non è un errore: tocca zero righe e basta.
+  // Ce le facciamo restituire, altrimenti diremmo "salvato" senza aver salvato.
+  const { data, error } = await supabase
+    .from("manuals")
+    .update({
+      title,
+      page_offset: Math.trunc(scarto),
+      toc: String(formData.get("indice") ?? ""),
+      ...(url ? { external_url: url } : {}),
+    })
+    .eq("id", id)
+    .select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare i manuali") };
+  if (!data?.length) return { errore: "Solo il DM può modificare i manuali." };
+
+  revalidatePath(`/manuali/${id}`);
+  revalidatePath("/manuali");
+  return { salvato: true };
+}
+
+/** Via la riga e, se il PDF stava nel bucket, anche il file: non serve a nessuno. */
+export async function eliminaManuale(id: string) {
+  const supabase = await supabaseServer();
+  const { data: manuale } = await supabase
+    .from("manuals")
+    .select("storage_path")
+    .eq("id", id)
+    .maybeSingle();
+
+  const { data, error } = await supabase.from("manuals").delete().eq("id", id).select("id");
+  if (error) throw new Error(`Rimozione fallita: ${soloIlDm(error, "rimuovere i manuali")}`);
+  if (!data?.length) throw new Error("Rimozione fallita: solo il DM può rimuovere i manuali.");
+
+  if (manuale?.storage_path) {
+    await supabase.storage.from(BUCKET_MANUALI).remove([manuale.storage_path]);
+  }
+
+  revalidatePath("/manuali");
+  redirect("/manuali");
 }
