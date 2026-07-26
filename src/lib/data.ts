@@ -1,0 +1,57 @@
+import { cache } from "react";
+import { supabaseServer } from "@/lib/supabase/server";
+import type { Character } from "@/game/character.ts";
+
+export type Member = { user_id: string; display_name: string; role: "dm" | "player" };
+
+/** Riga come sta nel database: la scheda è tutta dentro `data`. */
+export type CharacterRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  data: Character;
+  updated_at: string;
+};
+
+/**
+ * `cache` memoizza per singolo render: chiamarla in cinque componenti
+ * costa una query, non cinque.
+ */
+export const currentMember = cache(async (): Promise<Member | null> => {
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data } = await supabase
+    .from("members")
+    .select("user_id, display_name, role")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  return data ?? null;
+});
+
+export const listCharacters = cache(async (): Promise<CharacterRow[]> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("characters")
+    .select("id, owner_id, name, data, updated_at")
+    .order("name");
+
+  if (error) throw new Error(`Lettura personaggi fallita: ${error.message}`);
+  return data ?? [];
+});
+
+export const getCharacter = cache(async (id: string): Promise<CharacterRow | null> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("characters")
+    .select("id, owner_id, name, data, updated_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(`Lettura scheda fallita: ${error.message}`);
+  return data ?? null;
+});

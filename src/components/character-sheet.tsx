@@ -1,0 +1,261 @@
+import { HpTrack } from "@/components/hp-track";
+import {
+  AbilityBlock,
+  ConditionPill,
+  DerivedStat,
+  ProficiencyDot,
+  Row,
+  Section,
+  sign,
+} from "@/components/ui";
+import { ABILITIES, ABILITY_LABEL, CLASSES, SKILLS, type SkillId } from "@/game/data.ts";
+import type { Character } from "@/game/character.ts";
+import {
+  abilityMod,
+  armorClass,
+  carriedWeight,
+  carryCapacity,
+  hitDice,
+  initiative,
+  maxHp,
+  passivePerception,
+  proficiencyBonus,
+  saveBonus,
+  skillBonus,
+  spellAttackBonus,
+  spellSaveDC,
+  spellSlots,
+  totalLevel,
+} from "@/game/rules.ts";
+
+export function CharacterSheet({ id, c }: { id: string; c: Character }) {
+  const pb = proficiencyBonus(c);
+  const hpMax = maxHp(c);
+  const slots = spellSlots(c);
+  const dice = hitDice(c);
+  const classLine = c.classes
+    .map((cl) => `${CLASSES[cl.classId].label} ${cl.level}${cl.subclass ? ` · ${cl.subclass}` : ""}`)
+    .join(" / ");
+
+  return (
+    <>
+      <header className="mb-6 border-b-2 border-ink pb-4">
+        <p className="label-caps">Scheda personaggio · D&amp;D 5.5e</p>
+        <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">{c.name}</h1>
+        <p className="mt-1 text-[0.9375rem] text-ink-muted">
+          {[c.species, classLine, c.background].filter(Boolean).join(" · ")}
+        </p>
+        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
+          <Meta label="Livello" value={totalLevel(c)} />
+          <Meta label="Competenza" value={sign(pb)} />
+          <Meta label="Allineamento" value={c.alignment ?? "—"} />
+          <Meta label="PX" value={c.xp ?? 0} />
+          <Meta label="Giocatore" value={c.playerName ?? "—"} />
+        </dl>
+      </header>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10">
+        {/* Colonna sinistra: ciò che serve durante il combattimento. */}
+        <div className="flex flex-col gap-8">
+          <Section title="Vitali">
+            <HpTrack characterId={id} max={hpMax.value} initial={c.hp.current} temp={c.hp.temp} />
+            <div className="mt-4 grid grid-cols-4 gap-1 border-t border-rule pt-3">
+              <DerivedStat label="CA" d={armorClass(c)} format={String} />
+              <DerivedStat label="Iniziativa" d={initiative(c)} />
+              <DerivedStat
+                label="Velocità"
+                d={{ value: c.baseSpeed, computed: c.baseSpeed, overridden: false, breakdown: ["metri"] }}
+                format={(n) => `${n}m`}
+              />
+              <DerivedStat label="Perc. passiva" d={passivePerception(c)} format={String} />
+            </div>
+          </Section>
+
+          <Section title="Dadi Vita" aside={dice.map((d) => `d${d.die}`).join(" ")}>
+            {dice.map((d) => (
+              <Row key={d.die} label={`d${d.die}`} hint={`${d.used} spesi`} value={`${d.total - d.used}/${d.total}`} />
+            ))}
+          </Section>
+
+          {c.conditions.length > 0 || c.exhaustion > 0 ? (
+            <Section title="Stato">
+              <div className="flex flex-wrap gap-2">
+                {c.conditions.map((cond) => (
+                  <ConditionPill key={cond} name={cond} />
+                ))}
+                {c.exhaustion > 0 ? <ConditionPill name={`Esaurimento ${c.exhaustion}`} /> : null}
+              </div>
+            </Section>
+          ) : null}
+
+          <Section title="Caratteristiche">
+            <div className="grid grid-cols-6 gap-1">
+              {ABILITIES.map((a) => (
+                <AbilityBlock
+                  key={a}
+                  label={ABILITY_LABEL[a]}
+                  score={c.abilities[a]}
+                  mod={abilityMod(c.abilities[a])}
+                />
+              ))}
+            </div>
+          </Section>
+
+          <Section title="Tiri Salvezza">
+            {ABILITIES.map((a) => (
+              <Row
+                key={a}
+                label={
+                  <span className="flex items-center gap-2.5">
+                    <ProficiencyDot level={c.saves[a]} />
+                    {ABILITY_LABEL[a]}
+                  </span>
+                }
+                value={sign(saveBonus(c, a).value)}
+                emphasis={c.saves[a] > 0}
+              />
+            ))}
+          </Section>
+        </div>
+
+        {/* Colonna destra: consultazione. */}
+        <div className="flex flex-col gap-8">
+          <Section title="Abilità" aside={`competenza ${sign(pb)}`}>
+            <div className="sm:grid sm:grid-cols-2 sm:gap-x-8">
+              {(Object.keys(SKILLS) as SkillId[]).map((s) => (
+                <Row
+                  key={s}
+                  label={
+                    <span className="flex items-center gap-2.5">
+                      <ProficiencyDot level={c.skills[s] ?? 0} />
+                      {SKILLS[s].label}
+                    </span>
+                  }
+                  hint={SKILLS[s].ability}
+                  value={sign(skillBonus(c, s).value)}
+                  emphasis={(c.skills[s] ?? 0) > 0}
+                />
+              ))}
+            </div>
+          </Section>
+
+          {c.attacks.length > 0 ? (
+            <Section title="Attacchi">
+              {c.attacks.map((a) => (
+                <Row
+                  key={a.id}
+                  label={a.name}
+                  hint={`${a.damage ?? ""} ${a.damageType ?? ""}`}
+                  value={sign(abilityMod(c.abilities[a.ability]) + (a.proficient ? pb : 0) + (a.bonus ?? 0))}
+                />
+              ))}
+            </Section>
+          ) : null}
+
+          {slots.some((n) => n > 0) ? (
+            <Section
+              title="Incantesimi"
+              aside={`CD ${spellSaveDC(c).value} · attacco ${sign(spellAttackBonus(c).value)}`}
+            >
+              <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2 border-b border-rule pb-3">
+                {slots.map((n, i) =>
+                  n > 0 ? <SlotGroup key={i} level={i + 1} total={n} used={c.spellSlotsUsed[i + 1] ?? 0} /> : null,
+                )}
+              </div>
+              {c.spells.map((s) => (
+                <Row key={s.id} label={s.name} hint={s.prepared ? "preparato" : undefined} value={`${s.level}°`} />
+              ))}
+            </Section>
+          ) : null}
+
+          {c.features.length > 0 ? (
+            <Section title="Privilegi">
+              {c.features.map((f) => (
+                <Row
+                  key={f.id}
+                  label={f.name}
+                  hint={f.uses ? `riposo ${f.uses.recharge}` : undefined}
+                  value={f.uses ? `${f.uses.max - f.uses.used}/${f.uses.max}` : "—"}
+                />
+              ))}
+            </Section>
+          ) : null}
+
+          <Section title="Equipaggiamento" aside={`${carriedWeight(c)} / ${carryCapacity(c).value} lb`}>
+            {c.inventory.map((it) => (
+              <Row
+                key={it.id}
+                label={`${it.name}${it.qty > 1 ? ` ×${it.qty}` : ""}`}
+                hint={it.equipped ? "indossato" : undefined}
+                value={`${(it.weight ?? 0) * it.qty} lb`}
+              />
+            ))}
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-rule pt-3">
+              {Object.entries(c.currency).map(([k, v]) => (
+                <span key={k} className="label-caps">
+                  {k.toUpperCase()} <span className="num text-[1rem] text-ink">{v}</span>
+                </span>
+              ))}
+            </div>
+          </Section>
+
+          <Section title="Personaggio">
+            <dl className="flex flex-col gap-3 font-prose text-[1.0625rem] leading-relaxed">
+              <Trait label="Tratti" value={c.personality} />
+              <Trait label="Ideali" value={c.ideals} />
+              <Trait label="Legami" value={c.bonds} />
+              <Trait label="Difetti" value={c.flaws} />
+            </dl>
+          </Section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Meta({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline gap-1.5">
+      <dt className="label-caps">{label}</dt>
+      <dd className="num text-[1rem] font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function Trait({ label, value }: { label: string; value?: string }) {
+  if (!value) return null;
+  return (
+    <div>
+      <dt className="label-caps font-display">{label}</dt>
+      <dd className="max-w-[68ch]">{value}</dd>
+    </div>
+  );
+}
+
+/** Slot fino a 6 a pallini, oltre in cifre: contare nove pallini è più lento che leggere "7/9". */
+function SlotGroup({ level, total, used }: { level: number; total: number; used: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="label-caps">{level}°</span>
+      {total <= 6 ? (
+        <span className="flex gap-1">
+          {Array.from({ length: total }, (_, i) => (
+            <span
+              key={i}
+              className={`size-3 rounded-full border ${
+                i < total - used ? "border-magic bg-magic" : "border-rule-strong"
+              }`}
+            />
+          ))}
+          <span className="sr-only">
+            {total - used} slot su {total} disponibili
+          </span>
+        </span>
+      ) : (
+        <span className="num text-[1rem] font-semibold tabular-nums">
+          {total - used}/{total}
+        </span>
+      )}
+    </div>
+  );
+}

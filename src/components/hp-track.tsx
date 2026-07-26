@@ -1,17 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { aggiornaPf } from "@/app/actions";
 
 /**
  * Controllo dei Punti Ferita: il gesto più frequente del tavolo, quindi il più grosso.
- * ponytail: stato locale finché non c'è il database, poi diventa una server action.
+ *
+ * Il numero risponde subito in locale e la scrittura parte dopo una pausa: sette
+ * tap su −1 diventano una scrittura sola invece di sette.
+ * ponytail: chi tocca per ultimo vince, nessun merge dei conflitti. A un tavolo
+ * fisico va bene così; se un giorno due persone si pestano i piedi, serve un
+ * update atomico lato database.
  */
-export function HpTrack({ max, initial, temp = 0 }: { max: number; initial: number; temp?: number }) {
+export function HpTrack({
+  characterId,
+  max,
+  initial,
+  temp = 0,
+}: {
+  characterId: string;
+  max: number;
+  initial: number;
+  temp?: number;
+}) {
   const [hp, setHp] = useState(initial);
-  const change = (delta: number) => setHp((v) => Math.max(0, Math.min(max, v + delta)));
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+
+  const change = (delta: number) => {
+    const next = Math.max(0, Math.min(max, hp + delta));
+    setHp(next);
+
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void aggiornaPf(characterId, next, temp), 400);
+  };
 
   const ratio = max > 0 ? hp / max : 0;
-  const state = hp === 0 ? "a terra" : ratio <= 0.25 ? "gravi" : ratio <= 0.5 ? "ferita" : "in forma";
+  const state = hp === 0 ? "a terra" : ratio <= 0.25 ? "gravi" : ratio <= 0.5 ? "ferito" : "in forma";
 
   return (
     <div className="flex flex-col gap-2">
