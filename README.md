@@ -14,8 +14,12 @@ src/game/          regole e dati di gioco, TypeScript puro senza React
   rules.ts         calcoli derivati, tutti forzabili a mano
   rules.check.ts   verifica delle regole (pnpm check)
 src/lib/           accesso ai dati e client Supabase
-src/components/    primitive visive e scheda
+  manual-index.ts  indice dei manuali: parsing delle righe e ricerca
+  manuals.ts       lettura dei manuali e URL firmati dei PDF
+  storage.ts       nome e limiti del bucket dei PDF
+src/components/    primitive visive, scheda e lettore dei manuali
 src/app/           pagine e server action
+  manuali/         scaffale dei PDF e lettore con indice
 src/proxy.ts       sessione e redirect al login (in Next 16 il middleware si chiama proxy)
 supabase/schema.sql  tabelle, RLS, realtime
 PRODUCT.md         per chi è, cosa non deve sembrare
@@ -35,7 +39,7 @@ nvm use 22
 ### 1. Progetto Supabase
 
 1. Crea un progetto free su [supabase.com](https://supabase.com).
-2. **Database → SQL Editor → New query**: incolla `supabase/schema.sql` ed esegui.
+2. **Database → SQL Editor → New query**: incolla `supabase/schema.sql` ed esegui. Il file è rieseguibile: quando lo schema cambia (tabelle nuove, come lo scaffale dei manuali, o politiche corrette) si reincolla tutto e si riesegue, senza cancellare niente.
 3. **Authentication → Sign In / Providers**: disattiva l'iscrizione pubblica ("Allow new users to sign up"). Gli account li crea il DM, la porta non resta aperta a chiunque abbia la chiave anon.
 4. **Authentication → Users → Add user → Create new user**: un account per persona, con *Auto Confirm User* spuntato. L'email non deve essere reale (`gianni@tavolo.local` va bene) se non ti serve il recupero password.
 
@@ -76,13 +80,32 @@ pnpm dev
 | `pnpm check` | Verifica dei calcoli delle regole |
 | `pnpm lint` | ESLint |
 
-`pnpm check` gira i calcoli senza browser né framework di test: CA con limite di Destrezza, Difesa senza Armatura, PF multiclasse, slot dei mezzi lanciatori, maestria, esaurimento, riposo lungo.
+`pnpm check` gira i calcoli senza browser né framework di test: CA con limite di Destrezza, Difesa senza Armatura, PF multiclasse, slot dei mezzi lanciatori, maestria, esaurimento, riposo lungo. In coda verifica anche il lettore dell'indice dei manuali (rientri, pagine, ricerca senza accenti).
+
+## Manuali in PDF
+
+`/manuali` è lo scaffale del tavolo: il DM carica i PDF, tutti li consultano.
+
+- **Caricare.** Il PDF va in un bucket privato di Supabase Storage e si apre solo con un indirizzo firmato, generato per chi è entrato al tavolo: nessun URL pubblico indovinabile. Il piano free si ferma a 50 MB per file; sopra quella soglia il manuale si lascia dov'è (Drive, un sito, un NAS) e si aggiunge come **link diretto al PDF**.
+- **Indice.** Si incolla come testo, una voce per riga con il numero di pagina in fondo. Due spazi di rientro fanno una sottovoce:
+
+  ```
+  Incantesimi 236
+    Palla di Fuoco 271
+    Dardo Incantato 284
+  Condizioni 361
+  ```
+
+  Il campo di ricerca filtra le voci ignorando accenti e maiuscole ("furtivita" trova "Furtività"), le parole possono stare in qualsiasi ordine e invio apre la prima voce trovata.
+- **Scarto delle pagine.** Le pagine dell'indice sono quelle *stampate sul manuale*; copertine e frontespizi le fanno slittare rispetto al PDF. Si apre la pagina 100 del manuale, si guarda che numero dice il lettore, e la differenza va in «Scarto delle pagine».
+- **Come si apre.** Il PDF sta in un iframe e il salto usa il frammento `#page=`, l'unico modo standard di aprire un PDF a una pagina precisa. Niente libreria di rendering: un manuale pesa decine di MB e il lettore di sistema sa già fare zoom, ricerca e stampa. Ogni voce ha anche il numero come link, che apre la pagina in una scheda nuova — su iPhone e iPad è l'unica strada, perché il PDF incorporato lì ignora il frammento.
+- **Link diretto.** `/manuali/<id>?p=248` apre già alla pagina 248 del PDF: comodo da incollare in chat.
 
 ## Sicurezza dei dati
 
 La protezione vera è la **RLS** in `supabase/schema.sql`, non il `proxy.ts`: la chiave anon sta nel browser per definizione, quindi ogni tabella nega tutto a chi non è nel gruppo. Il proxy serve solo a non mostrare pagine vuote a chi non ha sessione.
 
-Chi può scrivere una scheda: il proprietario e il DM. Le note di sessione le legge e scrive tutto il gruppo.
+Chi può scrivere una scheda: il proprietario e il DM. Le note di sessione le legge e scrive tutto il gruppo. I manuali li aggiunge e li modifica solo il DM; il bucket dei PDF è privato e vale la stessa regola.
 
 ## Regole del 2024, non del 2014
 
@@ -94,6 +117,6 @@ Alcune differenze già implementate, da non "correggere" a memoria:
 
 ## Stato
 
-Fatto: schema e RLS, accesso via link per email, vista party, scheda in lettura con tutti i calcoli, realtime, stampa in PDF via CSS.
+Fatto: schema e RLS, accesso via link per email, vista party, scheda in lettura con tutti i calcoli, realtime, stampa in PDF via CSS, manuali in PDF con indice cercabile.
 
 Da fare: modifica della scheda con select dal manuale, tracker iniziativa, riposi dalla UI, roller di dadi, note di sessione, tracker PNG.

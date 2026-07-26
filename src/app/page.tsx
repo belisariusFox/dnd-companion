@@ -19,14 +19,22 @@ export default async function PartyPage() {
           <p className="label-caps">{isDm ? "Vista Dungeon Master" : "Il gruppo"}</p>
           <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Party</h1>
         </div>
-        <form action={esci} data-print="hide">
-          <button
-            type="submit"
-            className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+        <div className="flex items-center gap-2" data-print="hide">
+          <Link
+            href="/manuali"
+            className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
           >
-            Esci
-          </button>
-        </form>
+            Manuali
+          </Link>
+          <form action={esci}>
+            <button
+              type="submit"
+              className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              Esci
+            </button>
+          </form>
+        </div>
       </header>
 
       {characters.length === 0 ? (
