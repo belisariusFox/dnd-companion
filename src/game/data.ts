@@ -1,0 +1,264 @@
+/**
+ * Dati di gioco D&D 5.5e (2024) — solo fatti meccanici (dadi, bonus, soglie).
+ * Nessun testo descrittivo dal manuale: qui stanno i numeri che servono ai calcoli.
+ */
+
+export const ABILITIES = ["for", "des", "cos", "int", "sag", "car"] as const;
+export type Ability = (typeof ABILITIES)[number];
+
+export const ABILITY_LABEL: Record<Ability, string> = {
+  for: "Forza",
+  des: "Destrezza",
+  cos: "Costituzione",
+  int: "Intelligenza",
+  sag: "Saggezza",
+  car: "Carisma",
+};
+
+export const SKILLS = {
+  acrobazia: { label: "Acrobazia", ability: "des" },
+  addestrareAnimali: { label: "Addestrare Animali", ability: "sag" },
+  arcano: { label: "Arcano", ability: "int" },
+  atletica: { label: "Atletica", ability: "for" },
+  furtivita: { label: "Furtività", ability: "des" },
+  indagare: { label: "Indagare", ability: "int" },
+  inganno: { label: "Inganno", ability: "car" },
+  intimidire: { label: "Intimidire", ability: "car" },
+  intrattenere: { label: "Intrattenere", ability: "car" },
+  intuizione: { label: "Intuizione", ability: "sag" },
+  medicina: { label: "Medicina", ability: "sag" },
+  natura: { label: "Natura", ability: "int" },
+  percezione: { label: "Percezione", ability: "sag" },
+  persuasione: { label: "Persuasione", ability: "car" },
+  rapiditaDiMano: { label: "Rapidità di Mano", ability: "des" },
+  religione: { label: "Religione", ability: "int" },
+  sopravvivenza: { label: "Sopravvivenza", ability: "sag" },
+  storia: { label: "Storia", ability: "int" },
+} as const satisfies Record<string, { label: string; ability: Ability }>;
+
+export type SkillId = keyof typeof SKILLS;
+
+/** Progressione lanciatore ai fini degli slot: piena, metà, un terzo (sottoclasse), patto. */
+export type CasterKind = "full" | "half" | "third" | "pact" | "none";
+
+export const CLASSES = {
+  barbaro: {
+    label: "Barbaro",
+    hitDie: 12,
+    saves: ["for", "cos"],
+    caster: "none",
+    spellcastingAbility: null,
+  },
+  bardo: {
+    label: "Bardo",
+    hitDie: 8,
+    saves: ["des", "car"],
+    caster: "full",
+    spellcastingAbility: "car",
+  },
+  chierico: {
+    label: "Chierico",
+    hitDie: 8,
+    saves: ["sag", "car"],
+    caster: "full",
+    spellcastingAbility: "sag",
+  },
+  druido: {
+    label: "Druido",
+    hitDie: 8,
+    saves: ["int", "sag"],
+    caster: "full",
+    spellcastingAbility: "sag",
+  },
+  guerriero: {
+    label: "Guerriero",
+    hitDie: 10,
+    saves: ["for", "cos"],
+    caster: "none", // Cavaliere Mistico → "third", impostato dalla sottoclasse
+    spellcastingAbility: null,
+  },
+  ladro: {
+    label: "Ladro",
+    hitDie: 8,
+    saves: ["des", "int"],
+    caster: "none", // Furfante Arcano → "third"
+    spellcastingAbility: null,
+  },
+  mago: {
+    label: "Mago",
+    hitDie: 6,
+    saves: ["int", "sag"],
+    caster: "full",
+    spellcastingAbility: "int",
+  },
+  monaco: {
+    label: "Monaco",
+    hitDie: 8,
+    saves: ["for", "des"],
+    caster: "none",
+    spellcastingAbility: null,
+  },
+  paladino: {
+    label: "Paladino",
+    hitDie: 10,
+    saves: ["sag", "car"],
+    caster: "half",
+    spellcastingAbility: "car",
+  },
+  ranger: {
+    label: "Ranger",
+    hitDie: 10,
+    saves: ["for", "des"],
+    caster: "half",
+    spellcastingAbility: "sag",
+  },
+  stregone: {
+    label: "Stregone",
+    hitDie: 6,
+    saves: ["cos", "car"],
+    caster: "full",
+    spellcastingAbility: "car",
+  },
+  warlock: {
+    label: "Warlock",
+    hitDie: 8,
+    saves: ["sag", "car"],
+    caster: "pact",
+    spellcastingAbility: "car",
+  },
+} as const satisfies Record<
+  string,
+  {
+    label: string;
+    hitDie: number;
+    saves: readonly Ability[];
+    caster: CasterKind;
+    spellcastingAbility: Ability | null;
+  }
+>;
+
+export type ClassId = keyof typeof CLASSES;
+
+export const ARMORS = {
+  imbottita: { label: "Imbottita", type: "leggera", base: 11, stealthDisadvantage: true },
+  cuoio: { label: "Cuoio", type: "leggera", base: 11 },
+  cuoioBorchiato: { label: "Cuoio Borchiato", type: "leggera", base: 12 },
+  pelle: { label: "Pelle", type: "media", base: 12 },
+  camicaDiMaglia: { label: "Camicia di Maglia", type: "media", base: 13 },
+  cottaDiScaglie: { label: "Cotta di Scaglie", type: "media", base: 14, stealthDisadvantage: true },
+  corazzaDiPiastre: { label: "Corazza di Piastre", type: "media", base: 14 },
+  mezzaArmatura: { label: "Mezza Armatura", type: "media", base: 15, stealthDisadvantage: true },
+  maglaDiAnelli: { label: "Maglia ad Anelli", type: "pesante", base: 14, stealthDisadvantage: true },
+  cottaDiMaglia: {
+    label: "Cotta di Maglia",
+    type: "pesante",
+    base: 16,
+    strengthRequirement: 13,
+    stealthDisadvantage: true,
+  },
+  corazzaDiStrisce: {
+    label: "Corazza a Strisce",
+    type: "pesante",
+    base: 17,
+    strengthRequirement: 15,
+    stealthDisadvantage: true,
+  },
+  armaturaCompleta: {
+    label: "Armatura Completa",
+    type: "pesante",
+    base: 18,
+    strengthRequirement: 15,
+    stealthDisadvantage: true,
+  },
+} as const satisfies Record<
+  string,
+  {
+    label: string;
+    type: "leggera" | "media" | "pesante";
+    base: number;
+    strengthRequirement?: number;
+    stealthDisadvantage?: boolean;
+  }
+>;
+
+export type ArmorId = keyof typeof ARMORS;
+
+/** Destrezza applicabile alla CA per tipo di armatura. `null` = illimitata. */
+export const DEX_CAP_BY_ARMOR_TYPE = {
+  leggera: null,
+  media: 2,
+  pesante: 0,
+} as const;
+
+export const SHIELD_BONUS = 2;
+
+/**
+ * Slot incantesimi per livello di lanciatore (1-20), indice 0 = slot di 1° livello.
+ * Vale sia per la classe singola a progressione piena sia per il multiclasse.
+ */
+export const SPELL_SLOTS: readonly (readonly number[])[] = [
+  [2, 0, 0, 0, 0, 0, 0, 0, 0],
+  [3, 0, 0, 0, 0, 0, 0, 0, 0],
+  [4, 2, 0, 0, 0, 0, 0, 0, 0],
+  [4, 3, 0, 0, 0, 0, 0, 0, 0],
+  [4, 3, 2, 0, 0, 0, 0, 0, 0],
+  [4, 3, 3, 0, 0, 0, 0, 0, 0],
+  [4, 3, 3, 1, 0, 0, 0, 0, 0],
+  [4, 3, 3, 2, 0, 0, 0, 0, 0],
+  [4, 3, 3, 3, 1, 0, 0, 0, 0],
+  [4, 3, 3, 3, 2, 0, 0, 0, 0],
+  [4, 3, 3, 3, 2, 1, 0, 0, 0],
+  [4, 3, 3, 3, 2, 1, 0, 0, 0],
+  [4, 3, 3, 3, 2, 1, 1, 0, 0],
+  [4, 3, 3, 3, 2, 1, 1, 0, 0],
+  [4, 3, 3, 3, 2, 1, 1, 1, 0],
+  [4, 3, 3, 3, 2, 1, 1, 1, 0],
+  [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+
+/** Magia del Patto del Warlock: [numero slot, livello slot] per livello di classe 1-20. */
+export const PACT_MAGIC: readonly (readonly [slots: number, level: number])[] = [
+  [1, 1], [2, 1], [2, 2], [2, 2], [2, 3], [2, 3], [2, 4], [2, 4], [2, 5], [2, 5],
+  [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 5], [4, 5], [4, 5], [4, 5],
+];
+
+export const CONDITIONS = [
+  "Accecato",
+  "Affascinato",
+  "Assordato",
+  "Avvelenato",
+  "Incapacitato",
+  "Invisibile",
+  "Paralizzato",
+  "Pietrificato",
+  "Prono",
+  "Spaventato",
+  "Stordito",
+  "Trattenuto",
+  "Afferrato",
+  "Incosciente",
+] as const;
+
+/** Esaurimento 2024: ogni livello dà -2 ai tiri di d20 e -1,5m alla velocità. Livello 6 = morte. */
+export const EXHAUSTION_MAX = 6;
+export const EXHAUSTION_D20_PENALTY_PER_LEVEL = 2;
+
+export const ALIGNMENTS = [
+  "Legale Buono", "Neutrale Buono", "Caotico Buono",
+  "Legale Neutrale", "Neutrale", "Caotico Neutrale",
+  "Legale Malvagio", "Neutrale Malvagio", "Caotico Malvagio",
+] as const;
+
+/** Valuta, in rapporto a monete d'oro. */
+export const CURRENCY = {
+  pr: { label: "Rame", perGold: 100 },
+  pa: { label: "Argento", perGold: 10 },
+  pe: { label: "Electrum", perGold: 2 },
+  po: { label: "Oro", perGold: 1 },
+  pp: { label: "Platino", perGold: 0.1 },
+} as const;
+
+export type CurrencyId = keyof typeof CURRENCY;

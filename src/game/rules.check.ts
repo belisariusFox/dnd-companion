@@ -1,0 +1,180 @@
+/**
+ * Controllo delle regole. Nessun framework: `pnpm check`.
+ * Se un calcolo si rompe, questo file fallisce con la riga esatta.
+ */
+import assert from "node:assert/strict";
+import { emptyCharacter, type Character } from "./character.ts";
+import {
+  abilityMod,
+  armorClass,
+  carryCapacity,
+  casterLevel,
+  initiative,
+  longRest,
+  maxHp,
+  pactMagic,
+  passivePerception,
+  proficiencyBonus,
+  saveBonus,
+  skillBonus,
+  spellAttackBonus,
+  spellSaveDC,
+  spellSlots,
+} from "./rules.ts";
+
+function make(patch: Partial<Character>): Character {
+  return { ...emptyCharacter("test"), ...patch };
+}
+
+// Modificatori
+assert.equal(abilityMod(1), -5);
+assert.equal(abilityMod(8), -1);
+assert.equal(abilityMod(10), 0);
+assert.equal(abilityMod(15), 2);
+assert.equal(abilityMod(20), 5);
+
+// Bonus di competenza
+const atLevel = (n: number) => proficiencyBonus(make({ classes: [{ classId: "guerriero", level: n }] }));
+assert.equal(atLevel(1), 2);
+assert.equal(atLevel(4), 2);
+assert.equal(atLevel(5), 3);
+assert.equal(atLevel(17), 6);
+assert.equal(atLevel(20), 6);
+
+// CA: armatura media limita la Destrezza a +2
+const paladino = make({
+  classes: [{ classId: "paladino", level: 5 }],
+  abilities: { for: 16, des: 18, cos: 14, int: 10, sag: 12, car: 16 },
+  armor: "mezzaArmatura",
+});
+assert.equal(armorClass(paladino).value, 17, "15 base + 2 (DES limitata)");
+assert.equal(armorClass({ ...paladino, shield: true }).value, 19);
+
+// CA: armatura pesante ignora del tutto la Destrezza
+assert.equal(armorClass({ ...paladino, armor: "armaturaCompleta" }).value, 18);
+
+// CA: Difesa senza Armatura del Barbaro
+const barbaro = make({
+  classes: [{ classId: "barbaro", level: 3 }],
+  abilities: { for: 16, des: 16, cos: 16, int: 8, sag: 12, car: 10 },
+  unarmoredDefense: "barbaro",
+});
+assert.equal(armorClass(barbaro).value, 16, "10 + 3 DES + 3 COS");
+
+// CA: il Monaco perde la Difesa senza Armatura se impugna uno scudo
+const monaco = make({
+  classes: [{ classId: "monaco", level: 3 }],
+  abilities: { for: 12, des: 16, cos: 12, int: 10, sag: 16, car: 10 },
+  unarmoredDefense: "monaco",
+});
+assert.equal(armorClass(monaco).value, 16, "10 + 3 DES + 3 SAG");
+assert.equal(armorClass({ ...monaco, shield: true }).value, 15, "10 + 3 DES + 2 scudo");
+
+// Override manuale: vince sul calcolo, ma il calcolo resta leggibile
+const forzato = armorClass({ ...paladino, overrides: { ca: 21 } });
+assert.equal(forzato.value, 21);
+assert.equal(forzato.computed, 17);
+assert.equal(forzato.overridden, true);
+
+// PF massimi, classe singola: d10 pieno + 4 livelli da 6 + COS×5
+const guerriero5 = make({
+  classes: [{ classId: "guerriero", level: 5 }],
+  abilities: { for: 16, des: 12, cos: 14, int: 10, sag: 10, car: 10 },
+});
+assert.equal(maxHp(guerriero5).value, 44);
+
+// PF massimi, multiclasse: solo la prima classe prende il dado pieno
+const multi = make({
+  classes: [
+    { classId: "guerriero", level: 3 },
+    { classId: "mago", level: 2 },
+  ],
+  abilities: { for: 14, des: 14, cos: 12, int: 16, sag: 10, car: 10 },
+});
+assert.equal(maxHp(multi).value, 35, "10 + 12 guerriero, 8 mago, +5 COS");
+
+// Livello da incantatore: mezzi per eccesso, terzi per difetto (PHB 2024)
+const casterOf = (classes: Character["classes"]) => casterLevel(make({ classes }));
+assert.equal(casterOf([{ classId: "paladino", level: 1 }]), 1);
+assert.equal(casterOf([{ classId: "paladino", level: 5 }]), 3);
+assert.equal(casterOf([{ classId: "ranger", level: 3 }]), 2);
+assert.equal(casterOf([{ classId: "mago", level: 5 }]), 5);
+assert.equal(
+  casterOf([{ classId: "guerriero", level: 6, casterOverride: "third" }]),
+  2,
+  "Cavaliere Mistico 6 → 2",
+);
+assert.equal(
+  casterOf([
+    { classId: "mago", level: 3 },
+    { classId: "paladino", level: 4 },
+  ]),
+  5,
+  "3 pieni + ceil(4/2)",
+);
+
+// Slot: Paladino 5 usa la riga 3 della tabella
+assert.deepEqual(spellSlots(make({ classes: [{ classId: "paladino", level: 5 }] })).slice(0, 3), [4, 2, 0]);
+assert.deepEqual(spellSlots(make({ classes: [{ classId: "barbaro", level: 5 }] })), new Array(9).fill(0));
+
+// Magia del Patto, separata dagli slot
+const warlock = make({ classes: [{ classId: "warlock", level: 7 }] });
+assert.deepEqual(pactMagic(warlock), { slots: 2, level: 4 });
+assert.equal(pactMagic(guerriero5), null);
+
+// CD e attacco con incantesimi
+const mago5 = make({
+  classes: [{ classId: "mago", level: 5 }],
+  abilities: { for: 8, des: 14, cos: 12, int: 18, sag: 12, car: 10 },
+});
+assert.equal(spellSaveDC(mago5).value, 15, "8 + 3 competenza + 4 INT");
+assert.equal(spellAttackBonus(mago5).value, 7);
+
+// Abilità: competenza e maestria
+const ladro = make({
+  classes: [{ classId: "ladro", level: 5 }],
+  abilities: { for: 10, des: 18, cos: 12, int: 14, sag: 12, car: 14 },
+  skills: { furtivita: 2, acrobazia: 1, storia: 0 },
+});
+assert.equal(skillBonus(ladro, "furtivita").value, 10, "+4 DES + 6 maestria");
+assert.equal(skillBonus(ladro, "acrobazia").value, 7, "+4 DES + 3 competenza");
+assert.equal(skillBonus(ladro, "storia").value, 2, "solo +2 INT");
+
+// Tiri salvezza competenti
+assert.equal(saveBonus(ladro, "des").value, 0 + 4, "il Ladro parte senza competenza in questo mock");
+const ladroTS = { ...ladro, saves: { ...ladro.saves, des: 1 as const } };
+assert.equal(saveBonus(ladroTS, "des").value, 7);
+
+// Percezione passiva
+const percettivo = make({
+  abilities: { for: 10, des: 10, cos: 10, int: 10, sag: 16, car: 10 },
+  skills: { percezione: 1 },
+  classes: [{ classId: "chierico", level: 5 }],
+});
+assert.equal(passivePerception(percettivo).value, 16, "10 + 3 SAG + 3 competenza");
+
+// Esaurimento: −2 ai tiri di d20 per livello (2024)
+const stanco = { ...percettivo, exhaustion: 2 };
+assert.equal(skillBonus(stanco, "percezione").value, 6 - 4);
+assert.equal(saveBonus(stanco, "sag").value, 3 - 4);
+assert.equal(initiative(stanco).value, -4);
+
+// Capacità di carico
+assert.equal(carryCapacity(make({ abilities: { for: 15, des: 10, cos: 10, int: 10, sag: 10, car: 10 } })).value, 225);
+
+// Riposo lungo: PF pieni, metà dei Dadi Vita, slot ripristinati, esaurimento −1
+const provato: Character = {
+  ...guerriero5,
+  hp: { current: 3, temp: 5 },
+  hitDiceUsed: { 10: 5 },
+  spellSlotsUsed: { 1: 2 },
+  exhaustion: 2,
+};
+const riposato = longRest(provato);
+assert.equal(riposato.hp.current, 44);
+assert.equal(riposato.hp.temp, 0);
+assert.equal(riposato.hitDiceUsed[10], 3, "5 usati − 2 recuperati (metà di 5)");
+assert.deepEqual(riposato.spellSlotsUsed, {});
+assert.equal(riposato.exhaustion, 1);
+
+console.log("✓ regole ok");
