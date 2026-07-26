@@ -93,6 +93,14 @@ export function CharacterSheet({
             </p>
           </div>
           <div className="flex shrink-0 gap-2" data-print="hide">
+            {/* Il modulo ufficiale compilato: `a` normale, non Link, perché è un
+                file da scaricare e non una pagina da navigare. */}
+            <a
+              href={`/scheda/${id}/pdf`}
+              className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              Modulo ufficiale
+            </a>
             <PrintButton />
             {canEdit ? (
               <Link
