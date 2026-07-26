@@ -244,6 +244,33 @@ function splitLines(fd: FormData, name: string): string[] {
 }
 
 /**
+ * Condizioni dal tavolo: il DM le mette e le toglie durante il combattimento
+ * senza aprire il form di modifica.
+ */
+export async function aggiornaCondizioni(id: string, conditions: string[]) {
+  const supabase = await supabaseServer();
+
+  const { data: row, error: readError } = await supabase
+    .from("characters")
+    .select("data")
+    .eq("id", id)
+    .single();
+  if (readError) throw new Error(`Lettura condizioni fallita: ${readError.message}`);
+
+  const character = row.data as Character;
+  const next: Character = {
+    ...character,
+    conditions: conditions.filter((c) => (CONDITIONS as readonly string[]).includes(c)),
+  };
+
+  const { error } = await supabase.from("characters").update({ data: next }).eq("id", id);
+  if (error) throw new Error(`Aggiornamento condizioni fallito: ${error.message}`);
+
+  revalidatePath(`/scheda/${id}`);
+  revalidatePath("/");
+}
+
+/**
  * Il gesto più frequente del tavolo, quindi ha la sua azione:
  * aggiorna solo i PF senza riscrivere l'intera scheda.
  */

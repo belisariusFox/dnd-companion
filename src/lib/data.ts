@@ -9,9 +9,13 @@ export type CharacterRow = {
   id: string;
   owner_id: string;
   name: string;
+  /** 'pg' o 'png': un mostro è una scheda come le altre, con la RLS che lo nasconde ai giocatori. */
+  kind: "pg" | "png";
   data: Character;
   updated_at: string;
 };
+
+const CHARACTER_COLUMNS = "id, owner_id, name, kind, data, updated_at";
 
 /**
  * `cache` memoizza per singolo render: chiamarla in cinque componenti
@@ -33,14 +37,29 @@ export const currentMember = cache(async (): Promise<Member | null> => {
   return data ?? null;
 });
 
+/** Il party: solo i PG. I mostri stanno nella stessa tabella ma non in questa lista. */
 export const listCharacters = cache(async (): Promise<CharacterRow[]> => {
   const supabase = await supabaseServer();
   const { data, error } = await supabase
     .from("characters")
-    .select("id, owner_id, name, data, updated_at")
+    .select(CHARACTER_COLUMNS)
+    .eq("kind", "pg")
     .order("name");
 
   if (error) throw new Error(`Lettura personaggi fallita: ${error.message}`);
+  return data ?? [];
+});
+
+/** PNG e mostri. Per i giocatori torna vuota comunque: la RLS li esclude. */
+export const listMonsters = cache(async (): Promise<CharacterRow[]> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("characters")
+    .select(CHARACTER_COLUMNS)
+    .eq("kind", "png")
+    .order("name");
+
+  if (error) throw new Error(`Lettura PNG fallita: ${error.message}`);
   return data ?? [];
 });
 
@@ -48,7 +67,7 @@ export const getCharacter = cache(async (id: string): Promise<CharacterRow | nul
   const supabase = await supabaseServer();
   const { data, error } = await supabase
     .from("characters")
-    .select("id, owner_id, name, data, updated_at")
+    .select(CHARACTER_COLUMNS)
     .eq("id", id)
     .maybeSingle();
 

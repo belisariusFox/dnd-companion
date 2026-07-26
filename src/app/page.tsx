@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { creaPersonaggio, esci } from "@/app/actions";
 import { Realtime } from "@/components/realtime";
+import { ConditionToggles, HpStepper } from "@/components/table-controls";
 import { ConditionPill, sign } from "@/components/ui";
 import { CLASSES } from "@/game/data.ts";
 import { armorClass, initiative, maxHp, passivePerception, totalLevel } from "@/game/rules.ts";
@@ -50,14 +51,16 @@ export default async function PartyPage() {
             const c = row.data;
             const hp = maxHp(c);
             const ratio = hp.value > 0 ? c.hp.current / hp.value : 0;
+            // Stessa regola della RLS: chi non può scrivere vede i numeri, non i controlli.
+            const canEdit = isDm || row.owner_id === member?.user_id;
 
             return (
-              <li key={row.id} className="border-b border-rule">
-                <Link
-                  href={`/scheda/${row.id}`}
-                  className="flex min-h-16 flex-col gap-1.5 py-3 transition-colors duration-150 hover:bg-paper-sunken sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-                >
-                  <div className="min-w-0">
+              <li key={row.id} className="border-b border-rule py-3">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <Link
+                    href={`/scheda/${row.id}`}
+                    className="min-w-0 transition-colors duration-150 hover:text-accent"
+                  >
                     <p className="truncate text-[1.0625rem] font-semibold">{c.name}</p>
                     <p className="truncate text-[0.8125rem] text-ink-muted">
                       {[
@@ -68,24 +71,40 @@ export default async function PartyPage() {
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                  </div>
+                  </Link>
 
-                  <div className="flex shrink-0 items-baseline gap-4">
-                    <Stat label="PF">
-                      <span className={ratio <= 0.25 ? "text-danger" : undefined}>{c.hp.current}</span>
-                      <span className="text-[0.875rem] text-ink-faint">/{hp.value}</span>
-                      {c.hp.temp > 0 ? (
-                        <span className="text-[0.875rem] text-heal">+{c.hp.temp}</span>
-                      ) : null}
-                    </Stat>
+                  <div className="flex shrink-0 items-center gap-4">
+                    {canEdit ? (
+                      <HpStepper
+                        key={row.updated_at}
+                        characterId={row.id}
+                        initial={c.hp.current}
+                        max={hp.value}
+                        temp={c.hp.temp}
+                      />
+                    ) : (
+                      <Stat label="PF">
+                        <span className={ratio <= 0.25 ? "text-danger" : undefined}>{c.hp.current}</span>
+                        <span className="text-[0.875rem] text-ink-faint">/{hp.value}</span>
+                      </Stat>
+                    )}
                     <Stat label="CA">{armorClass(c).value}</Stat>
                     <Stat label="Iniz.">{sign(initiative(c).value)}</Stat>
                     <Stat label="Perc.">{passivePerception(c).value}</Stat>
                   </div>
-                </Link>
+                </div>
 
-                {c.conditions.length > 0 || c.exhaustion > 0 ? (
-                  <div className="flex flex-wrap gap-1.5 pb-3">
+                {canEdit ? (
+                  <div className="mt-1">
+                    <ConditionToggles
+                      characterId={row.id}
+                      name={c.name}
+                      active={c.conditions}
+                      exhaustion={c.exhaustion}
+                    />
+                  </div>
+                ) : c.conditions.length > 0 || c.exhaustion > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {c.conditions.map((cond) => (
                       <ConditionPill key={cond} name={cond} />
                     ))}

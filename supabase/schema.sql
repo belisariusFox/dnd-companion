@@ -2,7 +2,10 @@
 -- Da eseguire una volta nel SQL Editor di Supabase (Database → SQL Editor → New query).
 --
 -- ponytail: un solo gruppo di gioco, quindi nessuna tabella `campaigns`.
--- Se un giorno servono più tavoli, si aggiunge campaign_id alle due tabelle e si stringe la RLS.
+-- Se un giorno servono più tavoli, si aggiunge campaign_id alle tabelle e si stringe la RLS.
+--
+-- ponytail: nessuno storico delle modifiche. Se servirà l'annulla su una scheda,
+-- basta una tabella character_versions con uno snapshot jsonb per salvataggio.
 
 -- ---------------------------------------------------------------------------
 -- Tabelle
@@ -28,6 +31,44 @@ create table if not exists public.characters (
 );
 
 create index if not exists characters_owner_idx on public.characters (owner_id);
+
+-- PG o PNG/mostro. Un mostro è una scheda come le altre: riusa calcoli, PF e
+-- Dadi Vita già scritti, invece di duplicare tutto in una tabella parallela.
+-- `alter ... if not exists` perché il file deve restare rieseguibile su un
+-- database che ha già i personaggi dentro.
+alter table public.characters
+  add column if not exists kind text not null default 'pg';
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'characters_kind_check') then
+    alter table public.characters
+      add constraint characters_kind_check check (kind in ('pg', 'png'));
+  end if;
+end $$;
+
+create index if not exists characters_kind_idx on public.characters (kind);
+
+-- Combattimento in corso. Vive nel database e non nel browser del DM: i
+-- giocatori devono vedere sul telefono di chi è il turno, e un ricaricamento
+-- non deve azzerare l'iniziativa a metà scontro.
+create table if not exists public.encounters (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null default 'Combattimento',
+  -- Un solo scontro attivo alla volta: ci pensa l'indice parziale più sotto.
+  active     boolean not null default true,
+  round      int not null default 1,
+  -- Posizione nel giro. -1 = ordine deciso ma turno non ancora iniziato.
+  turn       int not null default -1,
+  -- Combattenti in ordine di iniziativa. I PG puntano a characters.id, i mostri
+  -- portano i propri numeri: uno scontro è una fotografia, non una vista.
+  combatants jsonb not null default '[]'::jsonb,
+  created_by uuid references auth.users on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists encounters_one_active_idx
+  on public.encounters (active) where active;
 
 -- Manuali consultabili: il PDF sta nel bucket `manuali` (o altrove, se è un link),
 -- qui restano titolo, indice e scarto delle pagine.
@@ -92,6 +133,7 @@ alter table public.members       enable row level security;
 alter table public.characters    enable row level security;
 alter table public.session_notes enable row level security;
 alter table public.manuals       enable row level security;
+alter table public.encounters    enable row level security;
 
 -- members: il gruppo si vede tra sé; ognuno modifica solo il proprio nome.
 drop policy if exists members_select on public.members;
@@ -103,18 +145,27 @@ create policy members_update_self on public.members
   for update using (user_id = auth.uid())
   with check (user_id = auth.uid() and role = (select role from public.members where user_id = auth.uid()));
 
--- characters: tutto il gruppo legge (serve alla vista DM), scrivono proprietario e DM.
+-- characters: le schede dei PG sono aperte a tutto il gruppo (scelta del tavolo:
+-- ci si guarda le schede a vicenda). I PNG li vede solo il DM, altrimenti i
+-- giocatori leggerebbero i PF dei mostri prima di colpirli.
 drop policy if exists characters_select on public.characters;
 create policy characters_select on public.characters
-  for select using (public.is_member());
+  for select using (public.is_member() and (kind = 'pg' or public.is_dm()));
 
+-- Solo il DM crea PNG: un giocatore che si fabbricasse un mostro non potrebbe
+-- nemmeno rileggerlo (la select sopra glielo nasconde), quindi meglio vietarlo qui.
 drop policy if exists characters_insert on public.characters;
 create policy characters_insert on public.characters
-  for insert with check (public.is_member() and owner_id = auth.uid());
+  for insert with check (
+    public.is_member() and owner_id = auth.uid() and (kind = 'pg' or public.is_dm())
+  );
 
+-- Il `with check` impedisce a un giocatore di trasformare la propria scheda in
+-- PNG e sparire dalla vista del gruppo.
 drop policy if exists characters_update on public.characters;
 create policy characters_update on public.characters
-  for update using (owner_id = auth.uid() or public.is_dm());
+  for update using (owner_id = auth.uid() or public.is_dm())
+  with check (kind = 'pg' or public.is_dm());
 
 drop policy if exists characters_delete on public.characters;
 create policy characters_delete on public.characters
@@ -132,6 +183,15 @@ create policy notes_insert on public.session_notes
 drop policy if exists notes_delete on public.session_notes;
 create policy notes_delete on public.session_notes
   for delete using (author_id = auth.uid() or public.is_dm());
+
+-- combattimenti: tutti leggono (serve a sapere di chi è il turno), gestisce il DM.
+drop policy if exists encounters_select on public.encounters;
+create policy encounters_select on public.encounters
+  for select using (public.is_member());
+
+drop policy if exists encounters_write on public.encounters;
+create policy encounters_write on public.encounters
+  for all using (public.is_dm()) with check (public.is_dm());
 
 -- manuali: il gruppo consulta, il DM decide cosa c'è sullo scaffale.
 drop policy if exists manuals_select on public.manuals;
@@ -231,7 +291,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['characters', 'session_notes'] loop
+  foreach t in array array['characters', 'session_notes', 'encounters'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
