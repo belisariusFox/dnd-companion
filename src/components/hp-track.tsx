@@ -4,25 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { aggiornaPf } from "@/app/actions";
 
 /**
- * Controllo dei Punti Ferita: il gesto più frequente del tavolo, quindi il più grosso.
+ * Stato dei PF condiviso fra la scheda e la vista party.
  *
- * Il numero risponde subito in locale e la scrittura parte dopo una pausa: sette
- * tap su −1 diventano una scrittura sola invece di sette.
+ * Il numero risponde subito in locale e la scrittura parte dopo una pausa:
+ * sette tap su −1 diventano una scrittura sola invece di sette.
  * ponytail: chi tocca per ultimo vince, nessun merge dei conflitti. A un tavolo
- * fisico va bene così; se un giorno due persone si pestano i piedi, serve un
- * update atomico lato database.
+ * fisico va bene; se un giorno due persone si pestano i piedi serve un update
+ * atomico lato database.
  */
-export function HpTrack({
-  characterId,
-  max,
-  initial,
-  temp = 0,
-}: {
-  characterId: string;
-  max: number;
-  initial: number;
-  temp?: number;
-}) {
+export function useHp(characterId: string, initial: number, max: number, temp = 0) {
   const [hp, setHp] = useState(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -38,6 +28,23 @@ export function HpTrack({
 
   const ratio = max > 0 ? hp / max : 0;
   const state = hp === 0 ? "a terra" : ratio <= 0.25 ? "gravi" : ratio <= 0.5 ? "ferito" : "in forma";
+
+  return { hp, change, ratio, state };
+}
+
+/** Controllo grande, per la scheda: il gesto più frequente del tavolo. */
+export function HpTrack({
+  characterId,
+  max,
+  initial,
+  temp = 0,
+}: {
+  characterId: string;
+  max: number;
+  initial: number;
+  temp?: number;
+}) {
+  const { hp, change, ratio, state } = useHp(characterId, initial, max, temp);
 
   return (
     <div className="flex flex-col gap-2">
@@ -83,7 +90,7 @@ export function HpTrack({
   );
 }
 
-function StepButton({
+export function StepButton({
   onClick,
   label,
   children,

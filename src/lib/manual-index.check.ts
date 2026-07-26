@@ -10,6 +10,7 @@ import { parseToc, pdfPage, searchToc } from "./manual-index.ts";
 assert.deepEqual(parseToc("Incantesimi 236")[0], {
   line: 0,
   title: "Incantesimi",
+  aliases: [],
   page: 236,
   depth: 0,
   parent: null,
@@ -78,5 +79,41 @@ assert.equal(
   0,
   "un'intestazione senza pagina non è un risultato utile",
 );
+
+// --- Alias: manuale in inglese, ricerca in italiano ------------------------
+
+const bilingue = parseToc(
+  [
+    "Spells                        236",
+    "  Fireball | Palla di Fuoco   271",
+    "  Magic Missile | Dardo Incantato | Dardi   284",
+  ].join("\n"),
+);
+
+assert.equal(bilingue[1].title, "Fireball", "il titolo resta quello del manuale");
+assert.deepEqual(bilingue[1].aliases, ["Palla di Fuoco"]);
+assert.equal(bilingue[1].page, 271, "la pagina non finisce nell'alias");
+assert.deepEqual(bilingue[2].aliases, ["Dardo Incantato", "Dardi"], "più alias sulla stessa riga");
+
+// Si trova in entrambe le lingue, e l'accento non conta.
+assert.deepEqual(
+  searchToc(bilingue, "palla fuoco").map((e) => e.title),
+  ["Fireball"],
+);
+assert.deepEqual(
+  searchToc(bilingue, "fireball").map((e) => e.title),
+  ["Fireball"],
+);
+assert.deepEqual(
+  searchToc(bilingue, "dardo").map((e) => e.title),
+  ["Magic Missile"],
+);
+
+// Riga senza barra: nessun alias, non undefined.
+assert.deepEqual(parseToc("Spells 236")[0].aliases, []);
+
+// Barra senza niente dopo: non produce un alias vuoto.
+assert.deepEqual(parseToc("Spells |   236")[0].aliases, []);
+assert.equal(parseToc("Spells |   236")[0].page, 236);
 
 console.log("✓ indice ok");

@@ -5,4 +5,6 @@
  */
 import "./game/rules.check.ts";
 import "./game/parse.check.ts";
+import "./game/encounter.check.ts";
 import "./lib/manual-index.check.ts";
+import "./lib/wiki.check.ts";

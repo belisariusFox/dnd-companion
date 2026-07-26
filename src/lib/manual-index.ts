@@ -8,12 +8,19 @@
  *
  * L'ultimo numero della riga è la pagina **stampata sul manuale**; quella del
  * PDF si ottiene sommando lo scarto (le copertine slittano la numerazione).
+ *
+ * I manuali sono in inglese ma al tavolo si parla italiano: una barra verticale
+ * aggiunge nomi alternativi, che entrano nella ricerca senza comparire nel titolo.
+ *
+ *   Fireball | Palla di Fuoco      271
  */
 
 export type TocEntry = {
   /** Riga di origine: chiave stabile per la lista, anche con titoli ripetuti. */
   line: number;
   title: string;
+  /** Nomi alternativi: cercabili, non mostrati come titolo. */
+  aliases: string[];
   /** Pagina stampata. `null` = riga di sola intestazione, non si può aprire. */
   page: number | null;
   /** Rientro: 0, 1 o 2. Oltre il secondo livello un indice non si legge più. */
@@ -45,13 +52,20 @@ export function parseToc(text: string): TocEntry[] {
 
     const match = WITH_PAGE.exec(line.trim());
     const rawTitle = match ? match[1] : line.trim();
-    const title = rawTitle.replace(LEADING_BULLET, "").replace(TRAILING_NOISE, "").trim();
+
+    // La barra separa il titolo dai suoi alias: si divide dopo aver staccato la
+    // pagina, così un numero in fondo resta la pagina e non finisce in un alias.
+    const [rawMain, ...rawAliases] = rawTitle.split("|");
+    const clean = (s: string) => s.replace(LEADING_BULLET, "").replace(TRAILING_NOISE, "").trim();
+
+    const title = clean(rawMain);
     if (!title) return;
 
+    const aliases = rawAliases.map(clean).filter(Boolean);
     const page = match ? Number(match[2]) : null;
 
     ancestors.length = depth;
-    entries.push({ line: i, title, page, depth, parent: ancestors[depth - 1] ?? null });
+    entries.push({ line: i, title, aliases, page, depth, parent: ancestors[depth - 1] ?? null });
     ancestors[depth] = title;
   });
 
@@ -72,8 +86,9 @@ export function normalize(s: string): string {
 }
 
 /**
- * Ricerca nell'indice. Ogni parola della domanda deve comparire nella voce o nel
- * suo genitore: "palla fuoco" trova "Palla di Fuoco", "incantesimi dardo" pure.
+ * Ricerca nell'indice. Ogni parola della domanda deve comparire nella voce, nei
+ * suoi alias o nel genitore: "palla fuoco" trova "Palla di Fuoco", e trova anche
+ * "Fireball" se l'alias italiano è sulla riga.
  * A ricerca attiva restano solo le voci apribili: un'intestazione senza pagina
  * non porta da nessuna parte.
  */
@@ -83,7 +98,7 @@ export function searchToc(entries: TocEntry[], query: string): TocEntry[] {
 
   return entries.filter((e) => {
     if (e.page === null) return false;
-    const haystack = normalize(`${e.parent ?? ""} ${e.title}`);
+    const haystack = normalize(`${e.parent ?? ""} ${e.title} ${e.aliases.join(" ")}`);
     return words.every((w) => haystack.includes(w));
   });
 }

@@ -79,12 +79,16 @@ export function ImpostazioniManuale({
             defaultValue={indice}
             rows={14}
             spellCheck={false}
-            placeholder={"Incantesimi 236\n  Palla di Fuoco 271\n  Dardo Incantato 284\nCondizioni 361"}
+            placeholder={
+              "Spells 236\n  Fireball | Palla di Fuoco 271\n  Magic Missile | Dardo Incantato 284\nConditions 361"
+            }
             className="w-full rounded-md border-0 border-b-2 border-rule-strong bg-paper-sunken px-3 py-2 text-[0.9375rem] leading-relaxed transition-colors duration-150 focus:border-accent focus:outline-none"
           />
           <span className="max-w-[60ch] text-[0.8125rem] text-ink-muted">
             Una voce per riga, il numero di pagina in fondo. Due spazi di rientro fanno una
-            sottovoce. Le pagine sono quelle stampate sul manuale: allo scarto pensa lui.
+            sottovoce. Le pagine sono quelle stampate sul manuale: allo scarto pensa lui. Con una
+            barra verticale aggiungi nomi cercabili in italiano su un manuale inglese:{" "}
+            <span className="font-prose">Fireball | Palla di Fuoco</span>.
           </span>
         </label>
 
