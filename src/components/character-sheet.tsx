@@ -9,6 +9,7 @@ import {
   Section,
   sign,
 } from "@/components/ui";
+import { DeathRollEntry, RollCalculator, type RollOption } from "@/components/roll-entry";
 import {
   DeathSaves,
   HitDieRow,
@@ -21,6 +22,7 @@ import type { Character } from "@/game/character.ts";
 import {
   abilityMod,
   armorClass,
+  attackBonus,
   carriedWeight,
   carryCapacity,
   hitDice,
@@ -46,6 +48,28 @@ export function CharacterSheet({
   canEdit?: boolean;
 }) {
   const pb = proficiencyBonus(c);
+
+  // Tutti i bonus che l'app già calcola, pronti per il tiro dichiarato a mano.
+  const rollOptions: RollOption[] = [
+    ...c.attacks.map((a) => ({
+      label: a.name,
+      bonus: attackBonus(c, a),
+      kind: "attacco" as const,
+      group: "Attacchi",
+    })),
+    ...ABILITIES.map((ab) => ({
+      label: ABILITY_LABEL[ab],
+      bonus: saveBonus(c, ab).value,
+      kind: "salvezza" as const,
+      group: "Tiri Salvezza",
+    })),
+    ...(Object.keys(SKILLS) as SkillId[]).map((s) => ({
+      label: SKILLS[s].label,
+      bonus: skillBonus(c, s).value,
+      kind: "abilita" as const,
+      group: "Abilità",
+    })),
+  ];
   const hpMax = maxHp(c);
   const slots = spellSlots(c);
   const dice = hitDice(c);
@@ -100,6 +124,11 @@ export function CharacterSheet({
             </div>
           </Section>
 
+          {/* I dadi li tira il tavolo: qui si dichiara il numero e si leggono le conseguenze. */}
+          <Section title="Tiro" aside="dado a mano, conti automatici">
+            <RollCalculator options={rollOptions} />
+          </Section>
+
           <Section title="Dadi Vita" aside={dice.map((d) => `d${d.die}`).join(" ")}>
             {dice.map((d) =>
               canEdit ? (
@@ -119,12 +148,15 @@ export function CharacterSheet({
           {c.hp.current === 0 || c.deathSaves.successes > 0 || c.deathSaves.failures > 0 ? (
             <Section title="Tiri Salvezza contro la Morte">
               {canEdit ? (
-                <DeathSaves
-                  characterId={id}
-                  successes={c.deathSaves.successes}
-                  failures={c.deathSaves.failures}
-                  outcome={deathOutcome(c)}
-                />
+                <>
+                  <DeathSaves
+                    characterId={id}
+                    successes={c.deathSaves.successes}
+                    failures={c.deathSaves.failures}
+                    outcome={deathOutcome(c)}
+                  />
+                  <DeathRollEntry characterId={id} />
+                </>
               ) : (
                 <>
                   <Row label="Successi" value={`${c.deathSaves.successes}/3`} />
@@ -203,7 +235,9 @@ export function CharacterSheet({
                   key={a.id}
                   label={a.name}
                   hint={`${a.damage ?? ""} ${a.damageType ?? ""}`}
-                  value={sign(abilityMod(c.abilities[a.ability]) + (a.proficient ? pb : 0) + (a.bonus ?? 0))}
+                  // `attackBonus` e non la somma a mano: quella dimenticava
+                  // l'esaurimento e mostrava un numero diverso dal calcolatore.
+                  value={sign(attackBonus(c, a))}
                 />
               ))}
             </Section>

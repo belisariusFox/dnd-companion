@@ -88,9 +88,20 @@ export function slug(name: string): string {
 }
 
 /**
+ * Ripiego: ricerca esterna limitata al dominio del wiki.
+ *
+ * La ricerca interna del wiki è guasta e risponde "Search is temporarily
+ * unavailable, we are working to bring it online!", quindi non ci si può
+ * appoggiare. Un motore esterno con `site:` non dipende da loro.
+ */
+function searchUrl(query: string): string {
+  return `https://duckduckgo.com/?q=${encodeURIComponent(`site:dnd5e.wikidot.com ${query}`)}`;
+}
+
+/**
  * Indirizzo da aprire per una ricerca. Tre casi, in ordine:
  * un termine noto porta alla sua pagina, una categoria costruisce lo slug,
- * altrimenti si delega alla ricerca del wiki, che regola da sé le imprecisioni.
+ * altrimenti si passa alla ricerca esterna, che tollera le imprecisioni.
  */
 export function wikiUrl(query: string, category: WikiCategory = "qualsiasi"): string {
   const clean = query.trim();
@@ -103,5 +114,5 @@ export function wikiUrl(query: string, category: WikiCategory = "qualsiasi"): st
   const s = slug(clean);
   if (prefix && s) return `${BASE}/${prefix}${s}`;
 
-  return `${BASE}/search:site/q/${encodeURIComponent(clean)}`;
+  return searchUrl(clean);
 }

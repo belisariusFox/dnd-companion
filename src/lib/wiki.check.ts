@@ -16,12 +16,17 @@ assert.equal(wikiUrl("Fireball", "incantesimo"), `${BASE}/spell:fireball`);
 assert.equal(wikiUrl("Goblin", "mostro"), `${BASE}/monster:goblin`);
 assert.equal(wikiUrl("Alert", "talento"), `${BASE}/feat:alert`);
 
-// Senza categoria si delega alla ricerca del wiki, che tollera l'italiano.
+// Senza categoria si passa a una ricerca esterna limitata al dominio: la ricerca
+// interna del wiki risponde "Search is temporarily unavailable".
+const ricerca = wikiUrl("palla di fuoco");
+assert.ok(ricerca.startsWith("https://duckduckgo.com/?q="), "ripiego su motore esterno");
+assert.ok(ricerca.includes(encodeURIComponent("site:dnd5e.wikidot.com")), "limitata al wiki");
+assert.ok(ricerca.includes(encodeURIComponent("palla di fuoco")));
 assert.equal(
-  wikiUrl("palla di fuoco"),
-  `${BASE}/search:site/q/${encodeURIComponent("palla di fuoco")}`,
+  wikiUrl("qualcosa di strano").includes("search:site"),
+  false,
+  "mai piu la ricerca interna, e guasta",
 );
-assert.ok(wikiUrl("qualcosa di strano").includes("/search:site/q/"));
 
 // I termini che l'app già mostra in italiano vanno alla loro pagina, non alla ricerca.
 assert.equal(wikiUrl("Mago"), `${BASE}/wizard`);

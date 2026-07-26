@@ -36,6 +36,7 @@ import {
   type Combatant,
   type Encounter,
 } from "@/game/encounter.ts";
+import { applyDeathRoll, isValidD20 } from "@/game/d20.ts";
 import {
   markDeathSave,
   restoreHitDie,
@@ -480,6 +481,17 @@ export async function recuperaDadoVita(id: string, die: number) {
 
 export async function segnaTiroMorte(id: string, kind: DeathSaveKind, delta: number) {
   await mutateCharacter(id, (c) => markDeathSave(c, kind, delta));
+}
+
+/**
+ * Tiro salvezza contro la morte dichiarato a mano: il dado lo tira il giocatore
+ * sul tavolo, qui si scrive quanto è uscito e la scheda si aggiorna da sé.
+ * Le tre regole che sfuggono (20 riporta in piedi, 1 vale due fallimenti,
+ * l'esaurimento penalizza anche questo tiro) stanno in `applyDeathRoll`.
+ */
+export async function applicaTiroMorte(id: string, natural: number) {
+  if (!isValidD20(natural)) return;
+  await mutateCharacter(id, (c) => applyDeathRoll(c, natural).character);
 }
 
 // ---------------------------------------------------------------------------

@@ -67,8 +67,9 @@ export function WikiSearch() {
           </>
         ) : (
           <>
-            Con un tipo scelto va alla pagina esatta; senza, alla ricerca del sito. Classi, specie e
-            condizioni funzionano anche in italiano.
+            Con un tipo scelto va alla pagina esatta del wiki; senza, a una ricerca esterna limitata a
+            quel sito, perché la ricerca interna del wiki è guasta. Classi, specie e condizioni
+            funzionano anche in italiano.
           </>
         )}
       </p>
