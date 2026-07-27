@@ -139,6 +139,17 @@ export function CharacterSheet({
               Modulo ufficiale
             </a>
             <PrintButton />
+            {/* La guida vale anche su una scheda già avviata: è ciò che la rende
+                utile a un gruppo a livello 5 invece che solo ai personaggi nuovi. */}
+            {canEdit ? (
+              <Link
+                href={`/scheda/${id}/crea?passo=1`}
+                title="Ripercorri specie, classe, punteggi e origine un passo per volta."
+                className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+              >
+                Guidami
+              </Link>
+            ) : null}
             {canEdit ? (
               <Link
                 href={`/scheda/${id}/modifica`}

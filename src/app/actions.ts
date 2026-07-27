@@ -18,6 +18,7 @@ import {
   ALIGNMENTS,
   ARMORS,
   BACKGROUNDS,
+  CLASSES,
   CONDITIONS,
   CURRENCY,
   EXHAUSTION_MAX,
@@ -53,7 +54,12 @@ import {
   type DeathSaveKind,
 } from "@/game/resources.ts";
 import { abilityMod, abilityScore, armorClass, initiative, longRest, maxHp, shortRest } from "@/game/rules.ts";
-import { originBoostsError } from "@/game/manual.ts";
+import { cleanOriginBoosts, originBoostsError, type OriginBoosts } from "@/game/manual.ts";
+import {
+  arrayStandardError,
+  punteggiBase,
+  type Assegnazione,
+} from "@/game/array-standard.ts";
 import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
 import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
@@ -112,7 +118,73 @@ export async function creaPersonaggio(formData: FormData) {
 
   if (error) throw new Error(`Creazione fallita: ${error.message}`);
   revalidatePath("/");
-  redirect(`/scheda/${data.id}`);
+  // Alla guida e non alla scheda: un personaggio appena nato ha caratteristiche a
+  // 10 e nessuna specie, e la scheda vuota non dice da dove cominciare. Chi la
+  // vuole saltare esce con un link.
+  redirect(`/scheda/${data.id}/crea?passo=1`);
+}
+
+// --- Wizard di creazione, un'azione per passo -----------------------------
+//
+// Ogni passo salva appena lo si lascia, così ricaricare non perde niente e non
+// serve una tabella di bozze: il wizard modifica un personaggio vero. Passano
+// tutte da `mutateCharacter`, quindi la RLS decide chi può scrivere.
+
+/** Passo 1. La scheda salva l'etichetta («Dragonide»), non la chiave. */
+export async function salvaPassoSpecie(id: string, speciesId: string) {
+  const label = SPECIES[speciesId as keyof typeof SPECIES];
+  if (speciesId && !label) return { errore: "Specie sconosciuta." };
+  await mutateCharacter(id, (c) => ({ ...c, species: label }));
+  return {};
+}
+
+/**
+ * Passo 2. **Il livello non si tocca**: il wizard gira anche su personaggi
+ * esistenti, e cambiare classe a un 5° livello non deve riportarlo a 1. La strada
+ * facile — riscrivere `classes: [{ classId, level: 1 }]` — lo azzererebbe in
+ * silenzio.
+ */
+export async function salvaPassoClasse(id: string, classId: string) {
+  if (!(classId in CLASSES)) return { errore: "Classe sconosciuta." };
+  await mutateCharacter(id, (c) => {
+    const [prima, ...resto] = c.classes;
+    return {
+      ...c,
+      classes: [{ ...prima, classId, level: prima?.level ?? 1, custom: undefined }, ...resto],
+    };
+  });
+  return {};
+}
+
+/**
+ * Passo 3. Scrive i punteggi **base**: i tre punti del background arrivano al
+ * passo dopo e vivono in `originBoosts`.
+ *
+ * Un'assegnazione incompleta non passa: mezza assegnazione nella scheda darebbe
+ * caratteristiche a caso. Chi ha punteggi tirati a mano salta il passo e questa
+ * azione non viene chiamata affatto.
+ */
+export async function salvaPassoPunteggi(id: string, assegnazione: Assegnazione) {
+  const base = punteggiBase(assegnazione);
+  if (!base) {
+    return { errore: arrayStandardError(assegnazione) ?? "Assegna tutte le caratteristiche." };
+  }
+  await mutateCharacter(id, (c) => ({ ...c, abilities: base }));
+  return {};
+}
+
+/** Passo 4. Background e i tre punti dell'origine, che dipendono da lui. */
+export async function salvaPassoBackground(id: string, backgroundId: string, boosts: OriginBoosts) {
+  const label = BACKGROUNDS[backgroundId as keyof typeof BACKGROUNDS];
+  if (backgroundId && !label) return { errore: "Background sconosciuto." };
+
+  // I punti si ripuliscono contro il background **nuovo**, non quello vecchio:
+  // cambiando origine, punti su caratteristiche non più permesse devono cadere.
+  await mutateCharacter(id, (c) => {
+    const next = { ...c, background: label };
+    return { ...next, originBoosts: cleanOriginBoosts(next, boosts) };
+  });
+  return {};
 }
 
 export async function salvaScheda(id: string, character: Character) {
