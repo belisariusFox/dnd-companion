@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { DeathRollEntry, RollCalculator, type RollOption } from "@/components/roll-entry";
 import { PrintButton } from "@/components/print-button";
+import { Ritratto } from "@/components/portrait";
 import {
   Concentrazione,
   DeathSaves,
@@ -107,9 +108,18 @@ export function CharacterSheet({
   return (
     <ProviderPf characterId={id} initial={c.hp.current} max={hpMax.value} temp={c.hp.temp}>
       <header className="mb-6 border-b-2 border-ink pb-4">
-        {/* `flex-wrap`: al telefono i tre bottoni non stanno in riga accanto al
-            nome e finivano sopra il titolo, fuori dallo schermo. */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Il ritratto a sinistra, il resto dell'intestazione a destra.
+            `flex-wrap` due volte per due motivi: fuori, perché al telefono il
+            ritratto va a capo sopra il nome invece di stringerlo; dentro, perché
+            i tre bottoni non stanno in riga accanto al nome e finivano sopra il
+            titolo, fuori dallo schermo. */}
+        <div className="flex flex-wrap items-start gap-4">
+          {/* Nessuna condizione sul `kind`: questa scheda serve anche i PNG,
+              quindi il DM può disegnare la faccia del mostro invece di
+              descriverla. */}
+          <Ritratto characterId={id} portrait={c.portrait} name={c.name} canEdit={canEdit} />
+
+          <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="label-caps">Scheda personaggio · D&amp;D 5.5e</p>
             <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">{c.name}</h1>
@@ -136,6 +146,7 @@ export function CharacterSheet({
                 Modifica
               </Link>
             ) : null}
+          </div>
           </div>
         </div>
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1">
