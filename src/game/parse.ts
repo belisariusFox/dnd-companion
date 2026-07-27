@@ -36,6 +36,22 @@ export const bool = (v: unknown) => v === true;
 const rowId = (v: unknown) =>
   typeof v === "string" && v.length > 0 && v.length <= 64 ? v : crypto.randomUUID();
 
+/**
+ * Percorso di un ritratto, validato: `<uuid>/<uuid>.webp` e nient'altro.
+ *
+ * Nella scheda si salva il percorso e non l'URL per il motivo che sta qui.
+ * `characters.data` è jsonb: ci arriva quello che c'era scritto nel database, e
+ * quel valore finisce nell'attributo `src` di un <img> che vede tutto il tavolo.
+ * Un URL intero salvato lì dentro trasformerebbe la lista party in un modo per
+ * far contattare a ogni giocatore un host scelto da altri. La lista bianca
+ * chiude anche `..` (uscire dalla cartella del personaggio) e le estensioni
+ * diverse da .webp: un .svg dentro un <img> esegue script.
+ */
+const RITRATTO = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
+
+export const portraitPath = (v: unknown): string | null =>
+  typeof v === "string" && RITRATTO.test(v) ? v : null;
+
 /** Nessuna scheda ha 200 voci per lista: il limite tiene a freno il payload. */
 const MAX_ROWS = 200;
 
@@ -225,6 +241,9 @@ export function hydrateCharacter(raw: unknown, id: string, name = "Senza nome"):
         ([k, v]) => (ABILITIES as readonly string[]).includes(k) && (v === 1 || v === 2),
       ),
     ),
+    // Riga esplicita e non lasciata allo spread `...c`: è l'unico punto dove il
+    // percorso viene controllato prima di finire in un <img>.
+    portrait: portraitPath(c.portrait),
     saves: { ...base.saves, ...oggetto(c.saves, {}) },
     skills: oggetto(c.skills, {}),
     hp: { ...base.hp, ...oggetto(c.hp, {}) },

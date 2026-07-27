@@ -170,6 +170,12 @@ export type Character = {
   alignment?: string;
   xp?: number;
   playerName?: string;
+  /**
+   * Ritratto del personaggio: **percorso** dentro il bucket `ritratti`, mai un
+   * URL intero. L'indirizzo lo compone `urlRitratto()` in src/lib/portrait.ts.
+   * Il perché del percorso invece dell'URL sta sul validatore, in parse.ts.
+   */
+  portrait?: string | null;
 
   classes: ClassLevel[];
 
