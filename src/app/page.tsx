@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { creaPersonaggio, esci } from "@/app/actions";
+import { esci } from "@/app/actions";
+import { CreaPersonaggio } from "@/components/create-character";
 import { RiposoParty } from "@/components/party-rest";
 import { Realtime } from "@/components/realtime";
 import { ConditionToggles, HpStepper, IspirazioneToggle } from "@/components/table-controls";
@@ -159,20 +160,7 @@ export default async function PartyPage() {
         </ul>
       )}
 
-      <form action={creaPersonaggio} className="mt-8 flex flex-wrap gap-2" data-print="hide">
-        <input
-          name="name"
-          placeholder="Nome del personaggio"
-          aria-label="Nome del nuovo personaggio"
-          className="min-h-12 min-w-0 flex-1 rounded-md border-0 border-b-2 border-rule-strong bg-paper-sunken px-3 text-[1rem] focus:border-accent focus:outline-none"
-        />
-        <button
-          type="submit"
-          className="min-h-12 rounded-md bg-accent px-4 text-[0.9375rem] font-semibold text-on-accent"
-        >
-          Nuovo personaggio
-        </button>
-      </form>
+      <CreaPersonaggio />
     </main>
   );
 }
