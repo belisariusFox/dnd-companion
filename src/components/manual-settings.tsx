@@ -4,6 +4,66 @@ import { useActionState } from "react";
 import { eliminaManuale, salvaManuale, type StatoManuale } from "@/app/actions";
 
 /**
+ * Rinomina dallo scaffale.
+ *
+ * Il titolo si poteva già correggere, ma dentro «Indice e impostazioni», che sta
+ * in fondo alla pagina del manuale, sotto tutto il lettore PDF: per cambiare una
+ * parola bisognava aprire il manuale e scorrere un documento intero. Qui sta
+ * dove il nome si legge.
+ *
+ * Manda il solo `titolo`: `salvaManuale` aggiorna soltanto i campi presenti,
+ * quindi indice e scarto non vengono toccati.
+ */
+export function RinominaManuale({ id, titolo }: { id: string; titolo: string }) {
+  const [stato, azione, inCorso] = useActionState<StatoManuale, FormData>(
+    salvaManuale.bind(null, id),
+    {},
+  );
+
+  return (
+    <details className="group pb-2" data-print="hide">
+      <summary className="label-caps inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 transition-colors duration-150 hover:text-accent [&::-webkit-details-marker]:hidden">
+        Rinomina
+        <span aria-hidden className="group-open:hidden">
+          +
+        </span>
+        <span aria-hidden className="hidden group-open:inline">
+          −
+        </span>
+      </summary>
+
+      <form action={azione} className="mt-1 flex flex-wrap items-center gap-2">
+        <label className="flex max-w-sm min-w-48 flex-1 flex-col gap-1">
+          <span className="sr-only">Titolo di {titolo}</span>
+          <input
+            name="titolo"
+            defaultValue={titolo}
+            className="min-h-12 w-full rounded-md border-0 border-b-2 border-rule-strong bg-paper-sunken px-3 text-[1rem] transition-colors duration-150 focus:border-accent focus:outline-none"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={inCorso}
+          className="min-h-12 rounded-md bg-accent px-4 text-[0.9375rem] font-semibold text-on-accent transition-opacity duration-150 disabled:opacity-50"
+        >
+          {inCorso ? "Salvo…" : "Salva"}
+        </button>
+        {stato.salvato ? (
+          <span aria-live="polite" className="label-caps">
+            salvato
+          </span>
+        ) : null}
+        {stato.errore ? (
+          <span role="alert" className="text-[0.875rem] text-danger">
+            {stato.errore}
+          </span>
+        ) : null}
+      </form>
+    </details>
+  );
+}
+
+/**
  * Indice e scarto delle pagine, per il DM. L'indice è testo: si incolla dal PDF
  * o si scrive a mano, una voce per riga, il numero di pagina in fondo alla riga.
  * Il rientro di due spazi fa una sottovoce.

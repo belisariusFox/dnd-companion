@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AggiungiManuale } from "@/components/manual-add";
+import { RinominaManuale } from "@/components/manual-settings";
 import { WikiSearch } from "@/components/wiki-search";
 import { currentMember } from "@/lib/data";
 import { parseToc } from "@/lib/manual-index";
@@ -70,6 +71,10 @@ export default async function ManualiPage({
                   </div>
                   <span className="label-caps shrink-0">apri</span>
                 </Link>
+
+                {/* Il nome si corregge dove si legge, senza aprire il manuale e
+                    scorrere il PDF fino alle impostazioni. */}
+                {isDm ? <RinominaManuale id={m.id} titolo={m.title} /> : null}
               </li>
             );
           })}

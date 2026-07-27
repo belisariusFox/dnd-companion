@@ -706,17 +706,21 @@ export async function salvaManuale(
   const url = String(formData.get("url") ?? "").trim();
   if (url && !url.startsWith("https://")) return { errore: "Il link deve iniziare con https://." };
 
+  // Si aggiorna solo ciò che il form ha davvero mandato. Il modulo completo
+  // manda tutto; quello di rinomina manda il solo titolo, e prima gli avrebbe
+  // azzerato l'indice e riportato lo scarto a zero, perché i campi assenti
+  // arrivano qui come stringa vuota.
+  const patch: Record<string, unknown> = { title };
+  if (formData.has("scarto")) patch.page_offset = Math.trunc(scarto);
+  if (formData.has("indice")) patch.toc = String(formData.get("indice") ?? "");
+  if (url) patch.external_url = url;
+
   const supabase = await supabaseServer();
   // Un update bloccato dalla RLS non è un errore: tocca zero righe e basta.
   // Ce le facciamo restituire, altrimenti diremmo "salvato" senza aver salvato.
   const { data, error } = await supabase
     .from("manuals")
-    .update({
-      title,
-      page_offset: Math.trunc(scarto),
-      toc: String(formData.get("indice") ?? ""),
-      ...(url ? { external_url: url } : {}),
-    })
+    .update(patch)
     .eq("id", id)
     .select("id");
 
