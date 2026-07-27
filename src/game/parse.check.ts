@@ -5,12 +5,14 @@
 import assert from "node:assert/strict";
 import {
   fromJson,
+  hydrateCharacter,
   parseAttacks,
   parseClasses,
   parseFeatures,
   parseInventory,
   parseSpells,
 } from "./parse.ts";
+import { armorClass, initiative, maxHp, totalLevel } from "./rules.ts";
 
 // JSON illeggibile o assente: lista vuota, non un'eccezione.
 assert.deepEqual(fromJson(undefined), []);
@@ -147,5 +149,54 @@ assert.equal("source" in feat[1], false);
 
 // Testi assurdamente lunghi vengono troncati invece di finire nel database.
 assert.equal(parseInventory([{ name: "x".repeat(500) }])[0].name.length, 120);
+
+// --- Schede lette dal database --------------------------------------------
+
+// Il caso che faceva cadere la vista party di tutti: `data` è `default '{}'`, e
+// l'interfaccia dereferenzia sempre questi contenitori.
+for (const rotta of [{}, null, "scheda", 42, [], undefined]) {
+  const c = hydrateCharacter(rotta, "id-1", "Ripiego");
+  assert.ok(Array.isArray(c.classes) && c.classes.length > 0, `classi mancanti per ${JSON.stringify(rotta)}`);
+  assert.ok(Array.isArray(c.conditions), "conditions deve essere una lista");
+  assert.ok(Array.isArray(c.inventory) && Array.isArray(c.spells) && Array.isArray(c.features));
+  assert.equal(typeof c.hp.current, "number");
+  assert.equal(typeof c.exhaustion, "number");
+  assert.equal(typeof c.deathSaves.failures, "number");
+  assert.equal(c.id, "id-1");
+  assert.equal(c.name, "Ripiego");
+  // Le funzioni che la pagina chiama su ogni riga non devono lanciare.
+  assert.doesNotThrow(() => [totalLevel(c), maxHp(c).value, armorClass(c).value, initiative(c).value]);
+}
+
+// Una scheda vera non viene toccata: i valori presenti restano quelli.
+const vera = hydrateCharacter(
+  {
+    id: "x",
+    name: "Bruenna",
+    classes: [{ classId: "ladro", level: 4 }],
+    abilities: { for: 8, des: 18, cos: 12, int: 10, sag: 13, car: 14 },
+    hp: { current: 7, temp: 3 },
+    conditions: ["Avvelenato"],
+    exhaustion: 2,
+    concentratingOn: "Foschia Offuscante",
+    heroicInspiration: true,
+  },
+  "altro-id",
+  "altro-nome",
+);
+assert.equal(vera.name, "Bruenna", "il nome nella scheda vince su quello della riga");
+assert.equal(vera.classes[0].classId, "ladro");
+assert.equal(vera.abilities.des, 18);
+assert.equal(vera.hp.temp, 3);
+assert.deepEqual(vera.conditions, ["Avvelenato"]);
+assert.equal(vera.exhaustion, 2);
+assert.equal(vera.concentratingOn, "Foschia Offuscante", "i campi nuovi passano intatti");
+assert.equal(vera.heroicInspiration, true);
+
+// Una lista corrotta diventa vuota, non fa cadere la scheda intera.
+const sporca = hydrateCharacter({ classes: "guerriero", conditions: "prono", spells: 3 }, "id-2");
+assert.deepEqual(sporca.conditions, []);
+assert.deepEqual(sporca.spells, []);
+assert.equal(sporca.classes.length, 1, "senza classi valide si ricade su quella di partenza");
 
 console.log("✓ validatori ok");
