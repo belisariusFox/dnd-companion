@@ -104,6 +104,14 @@
     display: none !important;
   }
 
+  /* Due colonne su A4, come promesso in DESIGN.md. La carta è larga ~794px:
+     il breakpoint `lg` non scatta, e senza questa regola la scheda usciva in
+     colonna singola su tre pagine invece di due. */
+  [data-print="colonne"] {
+    grid-template-columns: 20rem 1fr;
+    gap: 1.5rem;
+  }
+
   section,
   .avoid-break {
     break-inside: avoid;
