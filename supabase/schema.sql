@@ -295,6 +295,34 @@ drop policy if exists manuali_remove on storage.objects;
 create policy manuali_remove on storage.objects
   for delete using (bucket_id = 'manuali' and public.is_dm());
 
+-- Ritratti dei personaggi. Pubblico di proposito, al contrario dei manuali:
+-- l'avatar sta in una lista che si ridisegna a ogni cambio di PF, e un URL
+-- firmato cambia a ogni render, quindi il browser non potrebbe mai metterlo in
+-- cache. Il percorso contiene due uuid: non si indovina.
+-- 300 KB perché il browser riduce l'immagine a 512px prima di caricarla; oltre
+-- quella soglia c'è un errore da qualche parte, non una foto grande.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('ritratti', 'ritratti', true, 307200, array['image/webp'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Nessuna politica di lettura: un bucket pubblico si serve da
+-- /storage/v1/object/public/... senza autenticazione e senza passare dalla RLS.
+
+-- Scrive chi è al tavolo, non solo il DM: il ritratto lo carica il giocatore.
+-- Un file caricato è inerte finché una scheda non lo punta, e il puntarlo è già
+-- protetto da characters_update (proprietario o DM).
+drop policy if exists ritratti_write on storage.objects;
+create policy ritratti_write on storage.objects
+  for insert with check (bucket_id = 'ritratti' and public.is_member());
+
+-- Nessuna politica di cancellazione, perché non si cancella niente: cambiare
+-- ritratto lascia il vecchio file orfano. Sei personaggi per 50 KB l'uno contro
+-- 1 GB di piano free — il codice per cancellare costa più dello spazio che
+-- recupera. Se un giorno lo storage si stringe, si svuota a mano dalla dashboard.
+
 -- ---------------------------------------------------------------------------
 -- Trigger
 -- ---------------------------------------------------------------------------

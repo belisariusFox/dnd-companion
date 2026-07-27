@@ -11,6 +11,7 @@ import {
   hydrateCharacter,
   parseInventory,
   parseSpells,
+  portraitPath,
 } from "@/game/parse.ts";
 import {
   ABILITIES,
@@ -604,6 +605,30 @@ export async function impostaConcentrazione(id: string, spell: string | null) {
 /** Ispirazione Eroica: la dà il DM, la spende il giocatore. */
 export async function impostaIspirazione(id: string, value: boolean) {
   await mutateCharacter(id, (c) => setInspiration(c, value));
+}
+
+/**
+ * Ritratto: arriva il percorso di un file già caricato nel bucket, come per i
+ * manuali. Una server action accetta 1 MB di corpo, quindi l'immagine viaggia
+ * dal browser allo storage e qui passa solo la stringa.
+ *
+ * Ha un'azione sua invece di stare nel form di modifica, come le condizioni e
+ * l'ispirazione: si cambia la faccia dalla scheda normale e si vede subito,
+ * senza entrare in modifica e senza premere Salva. Chi può scrivere lo decide la
+ * RLS su `characters`, non questo file.
+ */
+export async function salvaRitratto(id: string, percorso: string): Promise<{ errore?: string }> {
+  // Due controlli, due motivi diversi. La forma, perché questa stringa finirà in
+  // un <img> visto da tutto il tavolo (vedi portraitPath in parse.ts).
+  if (!portraitPath(percorso)) return { errore: "Percorso del ritratto non valido." };
+
+  // La cartella, perché senza questo una scheda potrebbe puntare al file nella
+  // cartella di un'altra: innocuo, ma è il tipo di stranezza che dopo tre mesi
+  // costa mezz'ora a capire.
+  if (!percorso.startsWith(`${id}/`)) return { errore: "Percorso del ritratto non valido." };
+
+  await mutateCharacter(id, (c) => ({ ...c, portrait: percorso }));
+  return {};
 }
 
 /**

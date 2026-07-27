@@ -11,6 +11,7 @@ import {
   parseFeatures,
   parseInventory,
   parseSpells,
+  portraitPath,
 } from "./parse.ts";
 import { armorClass, initiative, maxHp, totalLevel } from "./rules.ts";
 
@@ -198,5 +199,45 @@ const sporca = hydrateCharacter({ classes: "guerriero", conditions: "prono", spe
 assert.deepEqual(sporca.conditions, []);
 assert.deepEqual(sporca.spells, []);
 assert.equal(sporca.classes.length, 1, "senza classi valide si ricade su quella di partenza");
+
+// --- Ritratto -------------------------------------------------------------
+// `characters.data` è jsonb non fidato e questo percorso finisce dentro un
+// <img> visto da tutto il tavolo: i casi che contano sono quelli sbagliati.
+
+const RITRATTO_OK =
+  "3f2b1c8a-0d4e-4f6a-9b1e-7c5d2a8f0b31/a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d.webp";
+assert.equal(portraitPath(RITRATTO_OK), RITRATTO_OK, "un percorso valido passa intatto");
+
+// Il caso che conta davvero: un URL intero farebbe contattare al browser di
+// ogni giocatore un host scelto da chi ha scritto nel campo.
+assert.equal(portraitPath("https://tracker.example/x.webp"), null);
+assert.equal(portraitPath("//tracker.example/x.webp"), null);
+assert.equal(portraitPath("data:image/webp;base64,AAAA"), null);
+
+// Traversata fuori dalla cartella del personaggio.
+assert.equal(portraitPath("../altro/x.webp"), null);
+assert.equal(portraitPath("3f2b1c8a-0d4e-4f6a-9b1e-7c5d2a8f0b31/../../etc/x.webp"), null);
+
+// Estensione diversa: un .svg dentro un <img> esegue script.
+assert.equal(
+  portraitPath("3f2b1c8a-0d4e-4f6a-9b1e-7c5d2a8f0b31/a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d.svg"),
+  null,
+);
+
+// Forma giusta ma incompleta.
+assert.equal(portraitPath("a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d.webp"), null, "manca la cartella");
+assert.equal(portraitPath(""), null);
+
+// Non stringhe: arrivano dal database, non da un form.
+assert.equal(portraitPath(undefined), null);
+assert.equal(portraitPath(null), null);
+assert.equal(portraitPath(42), null);
+assert.equal(portraitPath({ path: RITRATTO_OK }), null);
+
+// hydrateCharacter non deve cadere su un ritratto malformato: una scheda con un
+// percorso sbagliato resta usabile, semplicemente senza faccia.
+assert.equal(hydrateCharacter({ portrait: "https://tracker.example/x.webp" }, "id-4").portrait, null);
+assert.equal(hydrateCharacter({ portrait: RITRATTO_OK }, "id-4").portrait, RITRATTO_OK);
+assert.equal(hydrateCharacter({}, "id-4").portrait, null, "assente = niente ritratto, non undefined");
 
 console.log("✓ validatori ok");

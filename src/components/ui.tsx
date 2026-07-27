@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Derived } from "@/game/rules.ts";
+import { urlRitratto } from "@/lib/portrait";
 import { wikiSearchPath, wikiUrl, type WikiCategory } from "@/lib/wiki";
 
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -234,6 +235,45 @@ export function WikiLink({ name, category }: { name: string; category?: WikiCate
     >
       wiki
     </a>
+  );
+}
+
+/**
+ * La faccia del personaggio, tonda, per le liste.
+ *
+ * Senza ritratto mostra l'iniziale invece di niente: così la riga non cambia
+ * altezza tra chi ce l'ha e chi no, e la lista non balla quando il primo
+ * giocatore carica la sua foto.
+ *
+ * `<img>` e non `next/image`: il file è già un webp da 512px ridotto nel browser
+ * prima del caricamento, quindi non c'è niente da ottimizzare, e next/image
+ * pretenderebbe `images.remotePatterns` per l'host di Supabase in
+ * next.config.ts. Due costi per zero guadagno.
+ *
+ * `alt=""`: il nome del personaggio è scritto accanto, ripeterlo allo screen
+ * reader è rumore.
+ */
+export function Avatar({ name, portrait }: { name: string; portrait?: string | null }) {
+  if (!portrait) {
+    return (
+      <span
+        aria-hidden
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper-sunken text-[1rem] font-semibold text-ink-muted"
+      >
+        {name.trim().charAt(0).toUpperCase() || "?"}
+      </span>
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={urlRitratto(portrait)}
+      alt=""
+      width={40}
+      height={40}
+      className="size-10 shrink-0 rounded-full object-cover"
+    />
   );
 }
 

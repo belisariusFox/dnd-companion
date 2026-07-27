@@ -3,7 +3,7 @@ import { creaPersonaggio, esci } from "@/app/actions";
 import { RiposoParty } from "@/components/party-rest";
 import { Realtime } from "@/components/realtime";
 import { ConditionToggles, HpStepper, IspirazioneToggle } from "@/components/table-controls";
-import { ConditionPill, sign } from "@/components/ui";
+import { Avatar, ConditionPill, sign } from "@/components/ui";
 import { classInfo } from "@/game/character.ts";
 import { activeCombatant } from "@/game/encounter.ts";
 import { armorClass, initiative, maxHp, passivePerception, totalLevel } from "@/game/rules.ts";
@@ -79,18 +79,30 @@ export default async function PartyPage() {
                 <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <Link
                     href={`/scheda/${row.id}`}
-                    className="min-w-0 transition-colors duration-150 hover:text-accent"
+                    className="flex min-w-0 items-center gap-3 transition-colors duration-150 hover:text-accent"
                   >
-                    <p className="truncate text-[1.0625rem] font-semibold">{c.name}</p>
-                    <p className="truncate text-[0.8125rem] text-ink-muted">
-                      {[
-                        c.species,
-                        c.classes.map((cl) => `${classInfo(cl).label} ${cl.level}`).join(" / "),
-                        `liv. ${totalLevel(c)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
+                    <Avatar name={c.name} portrait={c.portrait} />
+                    {/* `span` e non `p`: un <a> non può contenere paragrafi, e
+                        qui dentro ce n'erano due. */}
+                    <span className="min-w-0">
+                      {/* Il nome del giocatore sopra quello del PG: risponde a
+                          «di chi è questa scheda», che è la domanda del DM. In
+                          coda alla riga sotto sarebbe il primo a sparire sotto
+                          il `truncate` su telefono. */}
+                      {c.playerName ? (
+                        <span className="label-caps block truncate">{c.playerName}</span>
+                      ) : null}
+                      <span className="block truncate text-[1.0625rem] font-semibold">{c.name}</span>
+                      <span className="block truncate text-[0.8125rem] text-ink-muted">
+                        {[
+                          c.species,
+                          c.classes.map((cl) => `${classInfo(cl).label} ${cl.level}`).join(" / "),
+                          `liv. ${totalLevel(c)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
                   </Link>
 
                   <div className="flex shrink-0 items-center gap-4">
