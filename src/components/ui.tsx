@@ -1,6 +1,7 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Derived } from "@/game/rules.ts";
-import { wikiUrl, type WikiCategory } from "@/lib/wiki";
+import { wikiSearchPath, wikiUrl, type WikiCategory } from "@/lib/wiki";
 
 const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
@@ -190,9 +191,31 @@ export function ProficiencySelect({ name, value }: { name: string; value: 0 | 1 
  *
  * Un link, non una copia: il testo resta là. Scheda nuova, perché i siti esterni
  * rifiutano di farsi incorporare.
+ *
+ * Senza categoria non si può costruire l'indirizzo esatto — i privilegi di classe
+ * sul wiki non hanno una pagina propria, stanno dentro quella della classe — e
+ * allora si porta alla ricerca dell'app col termine già scritto. Prima qui
+ * partiva una ricerca su un motore esterno.
  */
+const chipClass =
+  "label-caps shrink-0 rounded-md border border-rule px-1.5 py-1 transition-colors duration-150 hover:border-accent hover:text-accent";
+
 export function WikiLink({ name, category }: { name: string; category?: WikiCategory }) {
   if (!name.trim()) return null;
+
+  if (!category) {
+    return (
+      <Link
+        href={wikiSearchPath(name)}
+        data-print="hide"
+        aria-label={`Cerca ${name}`}
+        title={`Cerca ${name} fra le pagine del wiki`}
+        className={chipClass}
+      >
+        cerca
+      </Link>
+    );
+  }
 
   return (
     <a
@@ -202,7 +225,7 @@ export function WikiLink({ name, category }: { name: string; category?: WikiCate
       data-print="hide"
       aria-label={`Apri ${name} sul wiki`}
       title={`Apri ${name} sul wiki`}
-      className="label-caps shrink-0 rounded-md border border-rule px-1.5 py-1 transition-colors duration-150 hover:border-accent hover:text-accent"
+      className={chipClass}
     >
       wiki
     </a>
