@@ -2,13 +2,18 @@
   "name": "dnd-custom",
   "version": "0.1.0",
   "private": true,
+  "//": "Node 22.18+: gli script .ts girano senza compilarli, cosa che Node 18 e 20 non sanno fare. Su una versione più vecchia il messaggio è «node: bad option», che non spiega niente: c'è .nvmrc, basta `nvm use`.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "check": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/check.ts",
-    "anteprima-scheda": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/lib/sheet-pdf.preview.ts"
+    "anteprima-scheda": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/lib/sheet-pdf.preview.ts",
+    "wiki:index": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/wiki-index.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",
