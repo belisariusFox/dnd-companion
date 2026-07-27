@@ -173,7 +173,21 @@ export type Character = {
 
   classes: ClassLevel[];
 
+  /**
+   * Punteggi **base**, senza i punti dell'origine: quelli stanno in
+   * `originBoosts` e li somma `abilityScore()`. Tenerli separati serve a poter
+   * cambiare il background senza rifare i conti a mano, e a far vedere sulla
+   * scheda da dove arriva un +2.
+   */
   abilities: Record<Ability, number>;
+  /**
+   * I tre punti che il background concede (regola 2024): +2 e +1 su due
+   * caratteristiche, oppure +1 su tutte tre, e solo fra quelle che il background
+   * elenca. Assente sulle schede compilate prima che esistesse questo campo, che
+   * hanno i punti già dentro `abilities`: per quelle non cambia niente finché
+   * non si compila qui.
+   */
+  originBoosts?: Partial<Record<Ability, number>>;
   saves: Record<Ability, Proficiency>;
   skills: Partial<Record<SkillId, Proficiency>>;
 

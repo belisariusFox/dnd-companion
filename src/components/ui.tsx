@@ -101,16 +101,21 @@ export function AbilityBlock({
   label,
   score,
   mod,
+  origine,
 }: {
   label: string;
   score: number;
   mod: number;
+  /** Punti dell'origine compresi nel punteggio: si dice, non si nasconde. */
+  origine?: number;
 }) {
   return (
     <div className="flex flex-col items-center gap-0.5 border-b border-rule py-2">
       <span className="label-caps">{label.slice(0, 3)}</span>
       <span className="num text-[1.75rem] leading-none font-bold tabular-nums">{sign(mod)}</span>
       <span className="num text-[0.8125rem] text-ink-faint tabular-nums">{score}</span>
+      {/* Senza questo, un punteggio che non torna coi propri conti sembra un bug. */}
+      {origine ? <span className="label-caps text-accent">+{origine} orig.</span> : null}
     </div>
   );
 }

@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { emptyCharacter, type Character } from "./character.ts";
 import { BACKGROUNDS, CLASSES, SKILLS, SPECIES } from "./data.ts";
 import { BACKGROUND_GRANTS, CLASS_FEATURES, SPECIES_TRAITS } from "./manual-data.generated.ts";
-import { backgroundGrants, classGroups, fromBackground, speciesGroup } from "./manual.ts";
+import {
+  backgroundGrants,
+  classGroups,
+  cleanOriginBoosts,
+  fromBackground,
+  originBoostsError,
+  speciesGroup,
+} from "./manual.ts";
+import { abilityScore, saveBonus, skillBonus } from "./rules.ts";
 
 const make = (patch: Partial<Character>): Character => ({ ...emptyCharacter("test"), ...patch });
 
@@ -113,5 +121,52 @@ assert.equal(fromBackground(accolito, "atletica"), false);
 assert.equal(fromBackground(make({}), "religione"), false, "senza background niente arriva da lì");
 
 assert.equal(backgroundGrants(make({ background: "Inventato" })), null);
+
+// --- Punti dell'origine ---------------------------------------------------
+
+// Accolito: solo INT, SAG, CAR.
+assert.equal(originBoostsError(accolito, {}), null, "non compilato non è un errore");
+assert.equal(originBoostsError(accolito, { int: 2, sag: 1 }), null, "+2 e +1: valido");
+assert.equal(originBoostsError(accolito, { int: 1, sag: 1, car: 1 }), null, "+1 a tutte tre: valido");
+
+assert.match(originBoostsError(accolito, { for: 2, int: 1 }) ?? "", /non permette/, "FOR non è dell'Accolito");
+assert.match(originBoostsError(accolito, { int: 1 }) ?? "", /3 in tutto/, "un punto solo non basta");
+assert.match(originBoostsError(accolito, { int: 2, sag: 2 }) ?? "", /3 in tutto/, "quattro punti sono troppi");
+assert.match(
+  originBoostsError(accolito, { int: 3 }) ?? "",
+  /forme ammesse/,
+  "+3 su una sola non è una forma ammessa",
+);
+assert.match(
+  originBoostsError(make({}), { int: 2, sag: 1 }) ?? "",
+  /background/,
+  "senza background non si sa da dove vengano",
+);
+
+// La pulizia scarta ciò che non regge, senza lamentarsi.
+assert.deepEqual(cleanOriginBoosts(accolito, { int: 2, sag: 1, for: 2 }), { int: 2, sag: 1 });
+assert.deepEqual(cleanOriginBoosts(accolito, { int: 9 }), {}, "un valore fuori scala sparisce");
+assert.deepEqual(cleanOriginBoosts(make({}), { int: 2 }), {}, "senza background niente punti");
+
+// --- I punti entrano nei calcoli ------------------------------------------
+
+const base = make({
+  background: "Accolito",
+  abilities: { for: 10, des: 10, cos: 10, int: 14, sag: 12, car: 10 },
+});
+const conPunti = { ...base, originBoosts: { int: 2, sag: 1 } };
+
+assert.equal(abilityScore(base, "int"), 14, "senza punti il punteggio è quello base");
+assert.equal(abilityScore(conPunti, "int"), 16, "14 + 2 dell'origine");
+assert.equal(abilityScore(conPunti, "sag"), 13, "12 + 1");
+assert.equal(abilityScore(conPunti, "for"), 10, "le altre non si toccano");
+
+// E i modificatori derivati seguono: 16 dà +3, 14 dava +2.
+assert.equal(saveBonus(base, "int").value, 2);
+assert.equal(saveBonus(conPunti, "int").value, 3, "il tiro salvezza sente i punti dell'origine");
+assert.equal(skillBonus(conPunti, "arcano").value, 3, "e così le abilità");
+
+// Le schede vecchie non hanno il campo: per loro non cambia niente.
+assert.equal(abilityScore(make({ abilities: { for: 16, des: 10, cos: 10, int: 10, sag: 10, car: 10 } }), "for"), 16);
 
 console.log("✓ dati di manuale ok");
