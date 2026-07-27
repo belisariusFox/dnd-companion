@@ -19,6 +19,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const vuoto = await fetch(new URL("/scheda-ufficiale.pdf", request.url));
   if (!vuoto.ok) return new NextResponse("Modulo ufficiale non disponibile", { status: 500 });
 
+  // Un 200 non basta: se il modulo finisce dietro un reindirizzamento (è già
+  // capitato col proxy) qui arriva l'HTML di un'altra pagina, e pdf-lib esplode
+  // con un errore che non spiega niente. Meglio dirlo.
+  const tipo = vuoto.headers.get("content-type") ?? "";
+  if (!tipo.includes("pdf")) {
+    return new NextResponse(
+      `Il modulo ufficiale non è arrivato come PDF ma come "${tipo}": controlla che /scheda-ufficiale.pdf sia raggiungibile senza sessione.`,
+      { status: 500 },
+    );
+  }
+
   const compilata = await fillOfficialSheet(row.data, new Uint8Array(await vuoto.arrayBuffer()));
   const nome = row.data.name.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "scheda";
 
