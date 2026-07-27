@@ -1,6 +1,7 @@
 import { classInfo, type Character } from "./character.ts";
 import { BACKGROUNDS, SKILLS, SPECIES, type Ability, type SkillId } from "./data.ts";
-import { BACKGROUND_GRANTS, CLASS_FEATURES, SPECIES_TRAITS } from "./manual-data.generated.ts";
+import { BACKGROUND_GRANTS, SPECIES_TRAITS } from "./manual-data.generated.ts";
+import { CLASS_FEATURES, SPECIES_SRD } from "./srd-data.generated.ts";
 
 /**
  * Cosa il manuale concede a questo personaggio.
@@ -21,14 +22,65 @@ const perEtichetta = (mappa: Record<string, string>): Map<string, string> =>
 const SPECIE_PER_ETICHETTA = perEtichetta(SPECIES);
 const BACKGROUND_PER_ETICHETTA = perEtichetta(BACKGROUNDS);
 
+/**
+ * Una voce da mostrare: un nome, il livello quando ce l'ha, e la chiave del testo
+ * quando esiste.
+ *
+ * `key` è **opzionale** e non per pigrizia: i benefici di un background e i tratti
+ * dell'Aasimar non hanno testo SRD, e devono passare per lo stesso renderer di
+ * quelli che ce l'hanno.
+ */
+export type ManualItem = { name: string; level?: number; key?: string };
+
 export type ManualGroup = {
   /** Da dove viene: «Guerriero», «Dragonide», «Accolito». */
   source: string;
   /** Pagina da aprire per leggere cosa fanno: la classe, la specie, il background. */
   term: string;
-  /** Nomi, col livello quando ce l'hanno. */
-  items: { name: string; level?: number }[];
+  /** Nomi, col livello quando ce l'hanno e la chiave del testo quando esiste. */
+  items: ManualItem[];
 };
+
+/**
+ * Privilegi di una classe fino a un livello, per chiave dell'app.
+ *
+ * Esiste in questa forma perché il form ha già la chiave dal `<select>`: le
+ * funzioni basate su `Character` più sotto fanno il giro etichetta → chiave, che
+ * lì sarebbe al contrario e costringerebbe a costruire un `Character` finto.
+ */
+export function classFeatures(classId: string, level: number): ManualItem[] {
+  return (CLASS_FEATURES[classId] ?? [])
+    .filter((f) => f.level <= level)
+    .map((f) => ({ name: f.name, level: f.level, key: f.key }));
+}
+
+/**
+ * Tratti di una specie, taglia e velocità.
+ *
+ * Prima l'SRD, che porta anche il testo. L'Aasimar non è nell'SRD 5.2 e ripiega
+ * sui nomi estratti da wikidot: senza `key`, quindi senza testo, che è
+ * esattamente come deve comportarsi — un nome e un link valgono più di niente.
+ */
+export function speciesTraits(
+  speciesId: string,
+): { tratti: ManualItem[]; taglia: string; velocita: string } | null {
+  const srd = SPECIES_SRD[speciesId];
+  if (srd) {
+    return {
+      tratti: srd.tratti.map((t) => ({ name: t.name, key: t.key })),
+      taglia: srd.taglia,
+      velocita: srd.velocita,
+    };
+  }
+
+  const vecchio = SPECIES_TRAITS[speciesId];
+  if (!vecchio || vecchio.tratti.length === 0) return null;
+  return {
+    tratti: vecchio.tratti.map((name) => ({ name })),
+    taglia: vecchio.taglia,
+    velocita: vecchio.velocita,
+  };
+}
 
 /**
  * Privilegi delle classi fino al livello raggiunto, una voce per classe.
@@ -38,11 +90,11 @@ export function classGroups(c: Character): ManualGroup[] {
   return c.classes
     .map((cl) => {
       const label = classInfo(cl).label;
-      const tutti = CLASS_FEATURES[cl.classId] ?? [];
-      const items = tutti
-        .filter(([livello]) => livello <= cl.level)
-        .map(([livello, name]) => ({ name, level: livello }));
-      return { source: `${label} ${cl.level}`, term: label, items };
+      return {
+        source: `${label} ${cl.level}`,
+        term: label,
+        items: classFeatures(cl.classId, cl.level),
+      };
     })
     .filter((g) => g.items.length > 0);
 }
@@ -51,14 +103,10 @@ export function classGroups(c: Character): ManualGroup[] {
 export function speciesGroup(c: Character): ManualGroup | null {
   if (!c.species) return null;
   const id = SPECIE_PER_ETICHETTA.get(c.species.toLowerCase());
-  const dati = id ? SPECIES_TRAITS[id] : undefined;
-  if (!dati || dati.tratti.length === 0) return null;
+  const dati = id ? speciesTraits(id) : null;
+  if (!dati) return null;
 
-  return {
-    source: c.species,
-    term: c.species,
-    items: dati.tratti.map((name) => ({ name })),
-  };
+  return { source: c.species, term: c.species, items: dati.tratti };
 }
 
 export type BackgroundGrants = {
@@ -79,11 +127,17 @@ export type BackgroundGrants = {
 export function backgroundGrants(c: Character): BackgroundGrants | null {
   if (!c.background) return null;
   const id = BACKGROUND_PER_ETICHETTA.get(c.background.toLowerCase());
-  const dati = id ? BACKGROUND_GRANTS[id] : undefined;
-  if (!dati) return null;
+  return id ? backgroundOf(id) : null;
+}
+
+/** Cosa dà un background, per chiave. L'etichetta la risolve da BACKGROUNDS. */
+export function backgroundOf(backgroundId: string): BackgroundGrants | null {
+  const dati = BACKGROUND_GRANTS[backgroundId];
+  const label = BACKGROUNDS[backgroundId as keyof typeof BACKGROUNDS];
+  if (!dati || !label) return null;
 
   return {
-    label: c.background,
+    label,
     abilities: dati.caratteristiche.filter((a): a is Ability =>
       ["for", "des", "cos", "int", "sag", "car"].includes(a),
     ),

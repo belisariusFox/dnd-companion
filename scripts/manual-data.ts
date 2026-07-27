@@ -17,7 +17,7 @@
  */
 
 import { writeFile } from "node:fs/promises";
-import { ARMORS, CLASSES, SKILLS, SPECIES, BACKGROUNDS } from "../src/game/data.ts";
+import { ARMORS, SKILLS, SPECIES, BACKGROUNDS } from "../src/game/data.ts";
 import { wikiTerm } from "../src/lib/wiki.ts";
 
 const WIKI = "http://dnd2024.wikidot.com";
@@ -131,54 +131,10 @@ function nomiInGrassetto(corpo: string): string[] {
     .filter((n) => n && !n.endsWith(":"));
 }
 
-// --- Privilegi di classe per livello ---------------------------------------
-
-const classi: Record<string, [number, string][]> = {};
-
-for (const id of Object.keys(CLASSES)) {
-  const en = wikiTerm(CLASSES[id as keyof typeof CLASSES].label);
-  if (!en) throw new Error(`nessuna pagina wiki per la classe ${id}`);
-
-  const corpo = await pagina(en);
-  const tabelle = corpo.match(/<table[\s\S]*?<\/table>/g) ?? [];
-
-  // La tabella giusta è quella con «Level» e la colonna dei privilegi. Il nome
-  // della colonna cambia da classe a classe: il Guerriero scrive «Class
-  // Features», il Barbaro «Features».
-  const progressione = tabelle.find((t) => {
-    const intestazione = testo(t.match(/<tr>[\s\S]*?<\/tr>/)?.[0] ?? "").toLowerCase();
-    return intestazione.includes("level") && intestazione.includes("features");
-  });
-  if (!progressione) throw new Error(`${id}: tabella di progressione non trovata`);
-
-  const righe = progressione.match(/<tr>[\s\S]*?<\/tr>/g) ?? [];
-  const celle = (riga: string) =>
-    [...riga.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((m) => testo(m[1]));
-
-  const intestazione = righe[0];
-  if (!intestazione) throw new Error(`${id}: tabella di progressione senza righe`);
-  const intestazioni = celle(intestazione).map((c) => c.toLowerCase());
-  const colonna = intestazioni.findIndex((c) => c === "class features" || c === "features");
-  if (colonna === -1) throw new Error(`${id}: colonna dei privilegi non trovata in ${intestazioni.join(" | ")}`);
-  const voci: [number, string][] = [];
-
-  for (const riga of righe.slice(1)) {
-    const c = celle(riga);
-    const livello = Number(c[0]);
-    if (!Number.isInteger(livello) || livello < 1 || livello > 20) continue;
-
-    for (const nome of (c[colonna] ?? "").split(/,\s*/)) {
-      const pulito = nome.trim();
-      // Il wiki scrive "—" nei livelli senza privilegi nuovi.
-      if (!pulito || pulito === "—" || pulito === "-") continue;
-      voci.push([livello, pulito]);
-    }
-  }
-
-  if (voci.length === 0) throw new Error(`${id}: nessun privilegio estratto`);
-  classi[id] = voci;
-  console.log(`${id}: ${voci.length} privilegi`);
-}
+// I privilegi di classe non si prendono più da qui: vengono dall'SRD 5.2 (vedi
+// scripts/srd-data.ts), che è sotto CC BY 4.0 e porta anche il testo, mentre da
+// wikidot si potevano prendere solo i nomi e con provenienza incerta.
+// `SPECIES_TRAITS` invece resta: l'Aasimar non è nell'SRD e ripiega su questi.
 
 // --- Tratti di specie ------------------------------------------------------
 
@@ -308,16 +264,10 @@ const j = (v: unknown) => JSON.stringify(v);
 await writeFile(
   USCITA,
   `// Generato da scripts/manual-data.ts — non modificare a mano.
-// Solo fatti presi dalle pagine di ${WIKI}: nomi dei privilegi con il loro
-// livello, nomi dei tratti, cosa concede un background. Nessuna descrizione.
+// Solo fatti presi dalle pagine di ${WIKI}: nomi dei tratti, cosa concede un
+// background, pesi delle armature. Nessuna descrizione.
+// I privilegi di classe stanno in srd-data.generated.ts, dall'SRD sotto CC BY.
 // Rigenera con: pnpm manuale:dati
-
-/** Privilegi di classe: [livello, nome]. */
-export const CLASS_FEATURES: Record<string, readonly (readonly [number, string])[]> = {
-${Object.entries(classi)
-  .map(([id, voci]) => `  ${id}: [${voci.map(([l, n]) => `[${l}, ${j(n)}]`).join(", ")}],`)
-  .join("\n")}
-};
 
 /** Tratti di specie, più taglia e velocità come li scrive il manuale. */
 export const SPECIES_TRAITS: Record<
@@ -367,5 +317,5 @@ export const SHIELD_WEIGHT = ${pesoScudo};
 );
 
 console.log(
-  `\nscritto src/game/manual-data.generated.ts — ${Object.keys(classi).length} classi, ${Object.keys(specie).length} specie, ${Object.keys(background).length} background`,
+  `\nscritto src/game/manual-data.generated.ts — ${Object.keys(specie).length} specie, ${Object.keys(background).length} background`,
 );
