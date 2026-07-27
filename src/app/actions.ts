@@ -8,6 +8,7 @@ import {
   parseAttacks,
   parseClasses,
   parseFeatures,
+  hydrateCharacter,
   parseInventory,
   parseSpells,
 } from "@/game/parse.ts";
@@ -168,7 +169,9 @@ export async function salvaModifiche(
     .single();
   if (readError) return { errore: `Lettura fallita: ${readError.message}` };
 
-  const previous = row.data as Character;
+  // Anche in scrittura: una riga con `data` incompleto altrimenti fa cadere
+  // il salvataggio invece di sistemarsi.
+  const previous = hydrateCharacter(row.data, id);
 
   const classes = list(formData, "classi", parseClasses);
   if (classes.length === 0) return { errore: "Serve almeno una classe." };
@@ -370,7 +373,7 @@ export async function avviaScontro(formData: FormData) {
   if (readError) throw new Error(`Lettura combattenti fallita: ${readError.message}`);
 
   const combatants: Combatant[] = (rows ?? []).map((row) => {
-    const c = row.data as Character;
+    const c = hydrateCharacter(row.data, row.id, row.name);
     const dex = abilityMod(c.abilities.des);
     return {
       id: crypto.randomUUID(),
@@ -482,7 +485,7 @@ async function mutateCharacter(id: string, fn: (c: Character) => Character) {
   // contro la morte non restano appesi, sotto zero cade la concentrazione.
   const { error } = await supabase
     .from("characters")
-    .update({ data: syncCharacter(fn(row.data as Character)) })
+    .update({ data: syncCharacter(fn(hydrateCharacter(row.data, id))) })
     .eq("id", id);
   if (error) throw new Error(`Aggiornamento fallito: ${error.message}`);
 
@@ -554,7 +557,7 @@ export async function riposoLungoParty() {
   for (const row of rows ?? []) {
     const { error } = await supabase
       .from("characters")
-      .update({ data: longRest(row.data as Character) })
+      .update({ data: longRest(hydrateCharacter(row.data, row.id)) })
       .eq("id", row.id);
     if (error) throw new Error(`Riposo fallito su una scheda: ${error.message}`);
   }
@@ -595,7 +598,7 @@ export async function dichiaraIniziativa(characterId: string, natural: number) {
     .single();
   if (readError) return { errore: `Lettura scheda fallita: ${readError.message}` };
 
-  const totale = natural + initiative(row.data as Character).value;
+  const totale = natural + initiative(hydrateCharacter(row.data, characterId)).value;
   const { error } = await supabase.rpc("set_own_initiative", {
     p_character_id: characterId,
     p_value: totale,

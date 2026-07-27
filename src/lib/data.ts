@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { Character } from "@/game/character.ts";
+import { hydrateCharacter } from "@/game/parse.ts";
 import { parseCombatants, type Encounter } from "@/game/encounter.ts";
 
 export type Member = { user_id: string; display_name: string; role: "dm" | "player" };
@@ -17,6 +18,20 @@ export type CharacterRow = {
 };
 
 const CHARACTER_COLUMNS = "id, owner_id, name, kind, data, updated_at";
+
+/**
+ * Righe come arrivano dal database → righe con una scheda utilizzabile.
+ *
+ * Passa da qui ogni lettura. Una riga con `data` incompleto (la colonna ha
+ * default `'{}'`, e una scheda salvata mesi fa può non avere i campi aggiunti
+ * dopo) altrimenti fa cadere la pagina intera al primo `c.classes.map`: nella
+ * vista party una scheda difettosa porterebbe giù anche quelle degli altri.
+ */
+function hydrate(rows: RawCharacterRow[]): CharacterRow[] {
+  return rows.map((row) => ({ ...row, data: hydrateCharacter(row.data, row.id, row.name) }));
+}
+
+type RawCharacterRow = Omit<CharacterRow, "data"> & { data: unknown };
 
 /**
  * `cache` memoizza per singolo render: chiamarla in cinque componenti
@@ -48,7 +63,7 @@ export const listCharacters = cache(async (): Promise<CharacterRow[]> => {
     .order("name");
 
   if (error) throw new Error(`Lettura personaggi fallita: ${error.message}`);
-  return data ?? [];
+  return hydrate(data ?? []);
 });
 
 /** PNG e mostri. Per i giocatori torna vuota comunque: la RLS li esclude. */
@@ -61,7 +76,7 @@ export const listMonsters = cache(async (): Promise<CharacterRow[]> => {
     .order("name");
 
   if (error) throw new Error(`Lettura PNG fallita: ${error.message}`);
-  return data ?? [];
+  return hydrate(data ?? []);
 });
 
 /**
@@ -91,5 +106,5 @@ export const getCharacter = cache(async (id: string): Promise<CharacterRow | nul
     .maybeSingle();
 
   if (error) throw new Error(`Lettura scheda fallita: ${error.message}`);
-  return data ?? null;
+  return data ? hydrate([data])[0] : null;
 });

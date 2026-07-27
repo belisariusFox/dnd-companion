@@ -1,5 +1,7 @@
 import {
+  emptyCharacter,
   type Attack,
+  type Character,
   type ClassLevel,
   type CustomClass,
   type Feature,
@@ -184,6 +186,56 @@ export function parseFeatures(raw: unknown): Feature[] {
         : {}),
     };
   });
+}
+
+/**
+ * Ricostruisce una scheda letta dal database.
+ *
+ * La colonna `data` è `jsonb not null default '{}'::jsonb`: una riga può essere
+ * più vecchia del codice, o essere stata inserita fuori dall'app e non contenere
+ * niente. L'interfaccia però dereferenzia sempre `c.classes`, `c.conditions`,
+ * `c.hp`: un contenitore mancante non dà un valore sbagliato, fa cadere l'intera
+ * pagina — e con la vista party fa cadere la pagina *di tutti*, non solo la
+ * scheda difettosa.
+ *
+ * Le liste passano dai validatori qui sopra; i contenitori mancanti prendono il
+ * valore di una scheda nuova. Nessuna correzione viene riscritta nel database:
+ * questa funzione serve a leggere, il salvataggio resta di `salvaModifiche`.
+ */
+export function hydrateCharacter(raw: unknown, id: string, name = "Senza nome"): Character {
+  const base = emptyCharacter(id, name);
+  if (typeof raw !== "object" || raw === null) return base;
+
+  const c = raw as Partial<Character>;
+  const classi = parseClasses(c.classes);
+  const oggetto = <T>(v: unknown, fallback: T): T =>
+    typeof v === "object" && v !== null && !Array.isArray(v) ? (v as T) : fallback;
+
+  return {
+    ...base,
+    ...c,
+    id: str(c.id, 64) || id,
+    name: str(c.name, 120) || name,
+    // Senza almeno una classe non si calcolano né PF né competenza.
+    classes: classi.length > 0 ? classi : base.classes,
+    abilities: { ...base.abilities, ...oggetto(c.abilities, {}) },
+    saves: { ...base.saves, ...oggetto(c.saves, {}) },
+    skills: oggetto(c.skills, {}),
+    hp: { ...base.hp, ...oggetto(c.hp, {}) },
+    hitDiceUsed: oggetto(c.hitDiceUsed, {}),
+    deathSaves: { ...base.deathSaves, ...oggetto(c.deathSaves, {}) },
+    conditions: Array.isArray(c.conditions) ? c.conditions.map(String) : [],
+    exhaustion: clamp(int(c.exhaustion, 0), 0, 6),
+    baseSpeed: int(c.baseSpeed, base.baseSpeed),
+    proficiencies: { ...base.proficiencies, ...oggetto(c.proficiencies, {}) },
+    inventory: parseInventory(c.inventory),
+    currency: oggetto(c.currency, {}),
+    attacks: parseAttacks(c.attacks),
+    spells: parseSpells(c.spells),
+    spellSlotsUsed: oggetto(c.spellSlotsUsed, {}),
+    features: parseFeatures(c.features),
+    overrides: oggetto(c.overrides, {}),
+  };
 }
 
 /** Un campo nascosto contiene JSON: se è illeggibile la lista diventa vuota, non un errore. */
