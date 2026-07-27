@@ -4,6 +4,7 @@ import { BannerTurno, BarraAzioni } from "@/components/turno";
 import {
   AbilityBlock,
   ConditionPill,
+  CreditiSrd,
   DerivedStat,
   ProficiencyDot,
   Row,
@@ -505,6 +506,10 @@ export function CharacterSheet({
           </Section>
         </div>
       </div>
+
+      {/* I nomi dei privilegi che questa scheda mostra vengono dall'SRD, quindi
+          l'attribuzione va anche qui — anche se il testo, qui, non si apre. */}
+      <CreditiSrd />
 
       {/* Sul telefono i PF restano sotto il pollice anche in fondo alla scheda. */}
       {canEdit ? <BarraAzioni stato={turno} /> : null}
