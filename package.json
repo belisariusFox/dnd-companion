@@ -14,7 +14,8 @@
     "check": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/check.ts",
     "anteprima-scheda": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/lib/sheet-pdf.preview.ts",
     "wiki:index": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/wiki-index.ts",
-    "manuale:dati": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/manual-data.ts"
+    "manuale:dati": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/manual-data.ts",
+    "srd:dati": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/srd-data.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",
