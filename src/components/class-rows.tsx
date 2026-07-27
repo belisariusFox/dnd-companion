@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ElencoManuale, Field, inputClass, numClass } from "@/components/ui";
 import { RepeatableList } from "@/components/repeatable";
+import { useTestoSrd } from "@/components/use-testo-srd";
 import {
   classInfo,
   type ClassInfo,
@@ -220,34 +221,6 @@ function CustomClassFields({
       </fieldset>
     </div>
   );
-}
-
-/**
- * Il testo dei privilegi, caricato solo quando serve.
- *
- * Sono ~90 KB: in un componente client un import normale li spedirebbe a chiunque
- * apra il form. Con `import()` il bundler li mette in un chunk suo e il browser lo
- * scarica quando il pannello compare. Nessuna configurazione: è una funzione del
- * linguaggio.
- *
- * Finché lo stato è `null` le voci restano righe semplici — i nomi si vedono
- * subito, il testo arriva un attimo dopo.
- */
-function useTestoSrd() {
-  const [testo, setTesto] = useState<Record<string, string> | null>(null);
-
-  useEffect(() => {
-    if (testo) return;
-    let vivo = true;
-    void import("@/game/srd-text.generated.ts").then((m) => {
-      if (vivo) setTesto(m.SRD_TEXT);
-    });
-    return () => {
-      vivo = false;
-    };
-  }, [testo]);
-
-  return testo;
 }
 
 /** Le progressioni da lanciatore, in italiano: `caster` è una chiave, non testo. */
