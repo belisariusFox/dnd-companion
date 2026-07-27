@@ -40,7 +40,6 @@ import {
   abilityScore,
   armorClass,
   attackBonus,
-  acAbilities,
   carriedWeight,
   carryCapacity,
   hitDice,
@@ -55,6 +54,7 @@ import {
   spellSaveDC,
   spellSlots,
   totalLevel,
+  wornGear,
 } from "@/game/rules.ts";
 
 export function CharacterSheet({
@@ -96,7 +96,10 @@ export function CharacterSheet({
   const slots = spellSlots(c);
   const dice = hitDice(c);
   const patto = pactMagic(c);
-  const pesoTracciato = c.inventory.some((it) => (it.weight ?? 0) > 0);
+  const indossato = wornGear(c);
+  // La colonna dei pesi compare se qualcosa pesa: l'armatura pesa sempre, il suo
+  // peso lo sa il manuale e non lo digita nessuno.
+  const pesoTracciato = c.inventory.some((it) => (it.weight ?? 0) > 0) || indossato.length > 0;
   const classLine = c.classes
     .map((cl) => `${classInfo(cl).label} ${cl.level}${cl.subclass ? ` · ${cl.subclass}` : ""}`)
     .join(" / ");
@@ -170,12 +173,7 @@ export function CharacterSheet({
             <div className="mt-4 grid grid-cols-4 gap-1 border-t border-rule pt-3">
               {/* La sigla dice con quale caratteristica è calcolata: con Iron Chin
                   la CA nasce dalla Costituzione e senza scritta sembra un errore. */}
-              <DerivedStat
-                label="CA"
-                d={armorClass(c)}
-                format={String}
-                hint={acAbilities(c).primary.toUpperCase()}
-              />
+              <DerivedStat label="CA" d={armorClass(c)} format={String} />
               <DerivedStat label="Iniziativa" d={initiative(c)} />
               <DerivedStat
                 label="Velocità"
@@ -184,6 +182,13 @@ export function CharacterSheet({
               />
               <DerivedStat label="Perc. passiva" d={passivePerception(c)} format={String} />
             </div>
+
+            {/* La composizione della CA era dentro un `<details>` da aprire: al
+                tavolo la domanda «da cosa viene 18?» arriva subito, e la risposta
+                deve essere già lì. */}
+            <p className="mt-1 text-center text-[0.75rem] text-ink-muted">
+              CA {armorClass(c).value} = {armorClass(c).breakdown.join(" ")}
+            </p>
 
             {/* La concentrazione è uno stato vitale come i PF: se sta fra gli
                 incantesimi, sparisce dallo schermo proprio quando arriva il colpo. */}
@@ -456,6 +461,12 @@ export function CharacterSheet({
             title="Equipaggiamento"
             aside={pesoTracciato ? `${carriedWeight(c)} / ${carryCapacity(c).value} lb` : undefined}
           >
+            {/* Prima l'armatura e lo scudo: stanno in campi propri perché entrano
+                nella CA, ma sono roba che si porta addosso e in un elenco
+                dell'equipaggiamento uno se le aspetta. */}
+            {indossato.map((g) => (
+              <Row key={g.name} label={g.name} hint="indossato" value={`${g.weight} lb`} />
+            ))}
             {c.inventory.map((it) => (
               <Row
                 key={it.id}

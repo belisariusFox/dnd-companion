@@ -107,7 +107,9 @@ export function AttackRows({ attacks }: { attacks: Attack[] }) {
               ))}
             </select>
           </Field>
-          <Field label="Danni" className="w-24">
+          {/* L'app non somma niente ai danni: qui va il totale, modificatore
+              compreso. Il bonus qui sotto vale solo per il tiro di attacco. */}
+          <Field label="Danni" className="w-28" hint="totale, mod. compreso">
             <input
               value={a.damage ?? ""}
               placeholder="1d8+3"

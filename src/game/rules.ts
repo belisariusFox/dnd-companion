@@ -10,6 +10,7 @@ import {
   type SkillId,
 } from "./data.ts";
 import { classInfo, type Character, type DerivedKey } from "./character.ts";
+import { ARMOR_WEIGHTS, SHIELD_WEIGHT } from "./manual-data.generated.ts";
 
 /**
  * Valore derivato: sempre calcolato, sempre forzabile a mano.
@@ -105,7 +106,10 @@ export function armorClass(c: Character): Derived {
     base = armor.base + applied;
     parts.push(`${armor.base} ${armor.label}`);
     if (applied !== 0) parts.push(`${sign(applied)} ${nome}`);
-    if (cap !== null && primaryMod > cap) parts.push(`(${nome} limitata a +${cap})`);
+    // L'armatura pesante non limita la caratteristica: la esclude. «Limitata a
+    // +0» è vero ma si legge male proprio nella riga che deve spiegare la CA.
+    if (cap === 0) parts.push(`(${nome} non si applica)`);
+    else if (cap !== null && primaryMod > cap) parts.push(`(${nome} limitata a +${cap})`);
   } else {
     base = 10 + primaryMod;
     parts.push("10 base", `${sign(primaryMod)} ${nome}`);
@@ -297,8 +301,27 @@ export function carryCapacity(c: Character): Derived {
   return derive(c, "capacitaCarico", str * 15, [`${str} FOR × 15`]);
 }
 
+/**
+ * Armatura e scudo come voci d'equipaggiamento.
+ *
+ * Stanno in campi propri, non nell'inventario, perché entrano nella CA — ma sono
+ * roba che si porta addosso: pesano, e in un elenco dell'equipaggiamento uno se
+ * le aspetta. I pesi vengono dalla tabella del manuale.
+ */
+export function wornGear(c: Character): { name: string; weight: number }[] {
+  const out: { name: string; weight: number }[] = [];
+
+  const armor = c.armor ? ARMORS[c.armor] : null;
+  if (armor && c.armor) out.push({ name: armor.label, weight: ARMOR_WEIGHTS[c.armor] ?? 0 });
+  if (c.shield) out.push({ name: "Scudo", weight: SHIELD_WEIGHT });
+
+  return out;
+}
+
+/** Peso trasportato: inventario **più** l'armatura indossata, che pesa come il resto. */
 export function carriedWeight(c: Character): number {
-  return c.inventory.reduce((sum, it) => sum + (it.weight ?? 0) * it.qty, 0);
+  const zaino = c.inventory.reduce((sum, it) => sum + (it.weight ?? 0) * it.qty, 0);
+  return zaino + wornGear(c).reduce((sum, g) => sum + g.weight, 0);
 }
 
 /** Bonus di attacco per un'arma o attacco naturale. */

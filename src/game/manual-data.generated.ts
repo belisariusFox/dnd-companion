@@ -67,3 +67,21 @@ export const BACKGROUND_GRANTS: Record<
   soldato: { caratteristiche: ["for", "des", "cos"], talento: "Savage Attacker", abilita: ["atletica", "intimidire"], strumento: "Choose one kind of Gaming Set" },
   viandante: { caratteristiche: ["des", "sag", "car"], talento: "Lucky", abilita: ["intuizione", "furtivita"], strumento: "Thieves' Tools" },
 };
+
+/** Peso in libbre delle armature, dalla tabella del manuale. Lo scudo a parte. */
+export const ARMOR_WEIGHTS: Record<string, number> = {
+  imbottita: 8,
+  cuoio: 10,
+  cuoioBorchiato: 13,
+  pelle: 12,
+  camicaDiMaglia: 20,
+  cottaDiScaglie: 45,
+  corazzaDiPiastre: 20,
+  mezzaArmatura: 40,
+  maglaDiAnelli: 40,
+  cottaDiMaglia: 55,
+  corazzaDiStrisce: 60,
+  armaturaCompleta: 65,
+};
+
+export const SHIELD_WEIGHT = 6;
