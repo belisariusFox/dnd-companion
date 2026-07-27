@@ -1,10 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import { Field, inputClass, numClass } from "@/components/ui";
+import { useEffect, useState } from "react";
+import { ElencoManuale, Field, inputClass, numClass } from "@/components/ui";
 import { RepeatableList } from "@/components/repeatable";
-import { classInfo, type ClassLevel, type CustomClass } from "@/game/character.ts";
+import {
+  classInfo,
+  type ClassInfo,
+  type ClassLevel,
+  type CustomClass,
+} from "@/game/character.ts";
 import { ABILITIES, ABILITY_LABEL, CLASSES, type Ability, type ClassId } from "@/game/data.ts";
+import { classFeatures } from "@/game/manual.ts";
 
 /** Valore del select per una classe che non sta nel manuale. */
 const FUORI_MANUALE = "__custom";
@@ -94,7 +100,9 @@ export function ClassRows({ classes }: { classes: ClassLevel[] }) {
                   custom={row.custom ?? VUOTA}
                   onChange={(custom) => patch({ custom })}
                 />
-              ) : null}
+              ) : (
+                <PannelloClasse classId={row.classId} level={row.level} />
+              )}
             </div>
           );
         }}
@@ -210,6 +218,93 @@ function CustomClassFields({
           ))}
         </div>
       </fieldset>
+    </div>
+  );
+}
+
+/**
+ * Il testo dei privilegi, caricato solo quando serve.
+ *
+ * Sono ~90 KB: in un componente client un import normale li spedirebbe a chiunque
+ * apra il form. Con `import()` il bundler li mette in un chunk suo e il browser lo
+ * scarica quando il pannello compare. Nessuna configurazione: è una funzione del
+ * linguaggio.
+ *
+ * Finché lo stato è `null` le voci restano righe semplici — i nomi si vedono
+ * subito, il testo arriva un attimo dopo.
+ */
+function useTestoSrd() {
+  const [testo, setTesto] = useState<Record<string, string> | null>(null);
+
+  useEffect(() => {
+    if (testo) return;
+    let vivo = true;
+    void import("@/game/srd-text.generated.ts").then((m) => {
+      if (vivo) setTesto(m.SRD_TEXT);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [testo]);
+
+  return testo;
+}
+
+/** Le progressioni da lanciatore, in italiano: `caster` è una chiave, non testo. */
+const INCANTATORE: Record<string, string> = {
+  none: "non incantatore",
+  full: "incantatore pieno",
+  half: "mezzo incantatore",
+  third: "incantatore di un terzo",
+  pact: "Magia del Patto",
+};
+
+/**
+ * Cosa dà questa classe a questo livello, mentre la si scegli.
+ *
+ * I numeri vengono da `CLASSES` in data.ts — già in italiano e già verificati — e
+ * non dall'SRD, che li tiene dentro una tabella markdown e li lascia vuoti sulle
+ * sottoclassi.
+ */
+function PannelloClasse({ classId, level }: { classId: string; level: number }) {
+  const [tuttiLivelli, setTuttiLivelli] = useState(false);
+  const testo = useTestoSrd();
+
+  // Stessa lettura difensiva di `classInfo`: qui `classId` può essere qualsiasi
+  // stringa, comprese quelle delle classi fuori manuale.
+  const dati = (CLASSES as Record<string, ClassInfo | undefined>)[classId];
+  if (!dati) return null;
+
+  const voci = classFeatures(classId, tuttiLivelli ? 20 : level);
+  if (voci.length === 0) return null;
+
+  const totale = classFeatures(classId, 20).length;
+  const numeri = [
+    `d${dati.hitDie}`,
+    dati.saves.length > 0 ? `TS ${dati.saves.map((s) => s.toUpperCase()).join(", ")}` : null,
+    INCANTATORE[dati.caster],
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-paper-sunken p-3">
+      <p className="label-caps">{numeri}</p>
+
+      <ElencoManuale
+        group={{ source: `${dati.label} ${level}`, term: dati.label, items: voci }}
+        testoDi={testo ? (k) => testo[k] : undefined}
+      />
+
+      {totale > voci.length || tuttiLivelli ? (
+        <button
+          type="button"
+          onClick={() => setTuttiLivelli((v) => !v)}
+          className="label-caps self-start hover:text-accent"
+        >
+          {tuttiLivelli ? `◂ solo fino al livello ${level}` : `▸ mostra tutti i ${totale} livelli`}
+        </button>
+      ) : null}
     </div>
   );
 }
