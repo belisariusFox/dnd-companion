@@ -5,7 +5,16 @@ import { useActionState, useState } from "react";
 import { salvaModifiche, type StatoSalvataggio } from "@/app/actions";
 import { ClassRows } from "@/components/class-rows";
 import { AttackRows, FeatureRows, InventoryRows, SpellRows } from "@/components/sheet-lists";
-import { Field, ProficiencySelect, Section, inputClass, numClass } from "@/components/ui";
+import {
+  CreditiSrd,
+  ElencoManuale,
+  Field,
+  ProficiencySelect,
+  Section,
+  inputClass,
+  numClass,
+} from "@/components/ui";
+import { useTestoSrd } from "@/components/use-testo-srd";
 import {
   ABILITIES,
   ABILITY_LABEL,
@@ -25,7 +34,12 @@ import {
 } from "@/game/data.ts";
 import type { Character } from "@/game/character.ts";
 import { acAbilities } from "@/game/rules.ts";
-import { originBoostsError, type OriginBoosts } from "@/game/manual.ts";
+import {
+  backgroundOf,
+  originBoostsError,
+  speciesTraits,
+  type OriginBoosts,
+} from "@/game/manual.ts";
 import { BACKGROUND_GRANTS } from "@/game/manual-data.generated.ts";
 
 /** Le specie e i background sono salvati come etichetta: qui serve la chiave per il select. */
@@ -47,6 +61,9 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
   // cambiandolo, cambiano le tre caratteristiche su cui si possono mettere.
   const [background, setBackground] = useState(keyOf(BACKGROUNDS, c.background));
   const [punti, setPunti] = useState<OriginBoosts>(c.originBoosts ?? {});
+  // La specie in stato per la stessa ragione: il pannello dei tratti deve
+  // aggiornarsi mentre la si sceglie, non dopo il salvataggio.
+  const [specie, setSpecie] = useState(keyOf(SPECIES, c.species));
 
   const origine = background ? BACKGROUND_GRANTS[background] : undefined;
   const origineLabel = BACKGROUNDS[background as keyof typeof BACKGROUNDS] ?? "Il background";
@@ -66,7 +83,13 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
             <input id="giocatore" name="giocatore" defaultValue={c.playerName ?? ""} className={inputClass} />
           </Field>
           <Field label="Specie" htmlFor="specie">
-            <select id="specie" name="specie" defaultValue={keyOf(SPECIES, c.species)} className={inputClass}>
+            <select
+              id="specie"
+              name="specie"
+              value={specie}
+              onChange={(e) => setSpecie(e.target.value)}
+              className={inputClass}
+            >
               <option value="">—</option>
               {Object.entries(SPECIES).map(([k, label]) => (
                 <option key={k} value={k}>
@@ -105,6 +128,8 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
             <input id="px" name="px" type="number" min={0} defaultValue={c.xp ?? 0} className={numClass} />
           </Field>
         </div>
+
+        <PannelloSpecie speciesId={specie} />
       </Section>
 
       <Section title="Classi e livelli">
@@ -140,6 +165,8 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
                 su tutte tre. Le caselle qui sopra sono il punteggio <strong>base</strong>: se ce li
                 avevi già sommati dentro, togliglieli e indicali qui.
               </p>
+
+              <ConcessioniOrigine backgroundId={background} />
               <div className="mt-3 flex flex-wrap gap-3">
                 {origine.caratteristiche.map((a) => (
                   <Field key={a} label={ABILITY_LABEL[a as Ability]} htmlFor={`origine.${a}`}>
@@ -452,6 +479,8 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
         </div>
       </Section>
 
+      <CreditiSrd />
+
       {/* Barra fissa: su mobile il salvataggio non deve richiedere di scorrere fino in fondo. */}
       <div className="fixed inset-x-0 bottom-0 border-t-2 border-ink bg-paper px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-4xl items-center gap-3">
@@ -502,5 +531,66 @@ function Testo({
         className={`${inputClass} min-h-20 py-2 font-prose leading-relaxed`}
       />
     </Field>
+  );
+}
+
+/**
+ * I tratti della specie scelta, con taglia e velocità.
+ *
+ * L'Aasimar non è nell'SRD e i suoi tratti arrivano coi soli nomi: `ElencoManuale`
+ * li rende come righe non apribili da sé, quindi qui non serve distinguere.
+ */
+function PannelloSpecie({ speciesId }: { speciesId: string }) {
+  const testo = useTestoSrd();
+
+  if (!speciesId) return null;
+  const dati = speciesTraits(speciesId);
+  if (!dati) return null;
+
+  const label = SPECIES[speciesId as keyof typeof SPECIES] ?? speciesId;
+
+  return (
+    <div className="mt-4 flex flex-col gap-2 rounded-md bg-paper-sunken p-3">
+      <p className="label-caps">
+        {dati.taglia} · {dati.velocita}
+      </p>
+      <ElencoManuale
+        group={{ source: label, term: label, items: dati.tratti }}
+        testoDi={testo ? (k) => testo[k] : undefined}
+      />
+    </div>
+  );
+}
+
+/**
+ * Cosa concede il background, oltre ai punti d'origine che il blocco intorno fa
+ * già distribuire.
+ *
+ * Sono dati che il form aveva già in mano e non leggeva: `origine` era di fatto
+ * `BACKGROUND_GRANTS[background]`, con `abilita`, `strumento` e `talento` dentro.
+ */
+function ConcessioniOrigine({ backgroundId }: { backgroundId: string }) {
+  const dati = backgroundId ? backgroundOf(backgroundId) : null;
+  if (!dati) return null;
+
+  const righe = [
+    dati.skills.length > 0
+      ? { label: "Competenze", value: dati.skills.map((s) => SKILLS[s].label).join(", ") }
+      : null,
+    dati.tool ? { label: "Strumento", value: dati.tool } : null,
+    dati.feat ? { label: "Talento", value: dati.feat } : null,
+  ].filter((r): r is { label: string; value: string } => r !== null);
+
+  if (righe.length === 0) return null;
+
+  return (
+    <dl className="mt-3 flex flex-col gap-1 rounded-md bg-paper-sunken p-3">
+      {righe.map((r) => (
+        <div key={r.label} className="flex flex-wrap gap-x-2">
+          <dt className="label-caps">{r.label}</dt>
+          <dd className="text-[0.9375rem]">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

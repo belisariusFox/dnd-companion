@@ -1,0 +1,271 @@
+/**
+ * Contenuto di gioco dall'SRD 5.2, via Open5e: `pnpm srd:dati`.
+ *
+ * Fonte: System Reference Document 5.2, © Wizards of the Coast, su licenza
+ * CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Estratti non
+ * modificati. È il motivo per cui questo testo può stare nell'app: non è un uso
+ * privato tollerato, è un permesso esplicito.
+ *
+ * Non si prende la prosa da wikidot: là il testo ha provenienza mescolata (SRD,
+ * editoriale del wiki, manuale completo) e non si saprebbe cosa attribuire.
+ *
+ * Come tutti gli script di estrazione di questo progetto: **fallisce urlando**.
+ * Meglio un errore in console che una tabella di dati inventati che nessuno
+ * ricontrolla.
+ */
+import { writeFileSync } from "node:fs";
+import { CLASSES, SPECIES } from "../src/game/data.ts";
+
+const API = "https://api.open5e.com/v2";
+const DOC = "srd-2024";
+
+/** Mappa scritta a mano: chiavi dell'app → chiavi dell'SRD. */
+const CLASSI: Record<string, string> = {
+  barbaro: "barbarian",
+  bardo: "bard",
+  chierico: "cleric",
+  druido: "druid",
+  guerriero: "fighter",
+  ladro: "rogue",
+  mago: "wizard",
+  monaco: "monk",
+  paladino: "paladin",
+  ranger: "ranger",
+  stregone: "sorcerer",
+  warlock: "warlock",
+};
+
+/**
+ * L'Aasimar non è nell'SRD 5.2: mappato a `null` di proposito, così l'assenza è
+ * dichiarata qui invece di arrivare come un controllo che fallisce. I suoi tratti
+ * restano quelli da wikidot, senza testo (vedi `speciesTraits` in manual.ts).
+ */
+const SPECIE: Record<string, string | null> = {
+  aasimar: null,
+  dragonide: "dragonborn",
+  nano: "dwarf",
+  elfo: "elf",
+  gnomo: "gnome",
+  golia: "goliath",
+  halfling: "halfling",
+  umano: "human",
+  orco: "orc",
+  tiefling: "tiefling",
+};
+
+type GainedAt = { level: number; detail: string | null };
+type ApiFeature = { key: string; name: string; desc: string; gained_at: GainedAt[] };
+type ApiClass = { key: string; name: string; subclass_of: unknown; features: ApiFeature[] };
+type ApiTrait = { name: string; desc: string; type: string | null; order: number };
+type ApiSpecies = { key: string; name: string; traits: ApiTrait[] };
+
+async function scarica<T>(percorso: string): Promise<T[]> {
+  const url = `${API}/${percorso}/?document__key=${DOC}&limit=100`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} → ${res.status}`);
+
+  const body = (await res.json()) as { count: number; next: string | null; results: T[] };
+  // Se un giorno l'SRD cresce e la paginazione scatta, perdere metà delle classi
+  // in silenzio sarebbe il guasto peggiore: meglio fermarsi.
+  if (body.next) {
+    throw new Error(`${percorso}: risposta paginata (count ${body.count}), alza il limite`);
+  }
+  if (body.results.length === 0) throw new Error(`${percorso}: zero risultati`);
+  return body.results;
+}
+
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+const testo: Record<string, string> = {};
+
+// --- Classi ---------------------------------------------------------------
+
+const classi: Record<string, { level: number; name: string; key: string }[]> = {};
+const apiClassi = await scarica<ApiClass>("classes");
+// Solo le classi base: le sottoclassi arrivano nella stessa risposta (12 + 12)
+// ma `subclass` nella scheda è testo libero e non si prova ad abbinarle.
+const perChiave = new Map(apiClassi.filter((c) => !c.subclass_of).map((c) => [c.key, c]));
+
+for (const id of Object.keys(CLASSES)) {
+  if (!(id in CLASSI)) throw new Error(`classe ${id} in data.ts non è mappata all'SRD`);
+}
+
+for (const [id, srd] of Object.entries(CLASSI)) {
+  const c = perChiave.get(`${DOC}_${srd}`);
+  if (!c) {
+    throw new Error(
+      `classe ${id}: manca ${DOC}_${srd} fra le ${perChiave.size} classi base ricevute`,
+    );
+  }
+
+  const voci: { level: number; name: string; key: string }[] = [];
+
+  for (const f of c.features) {
+    if (!f.name?.trim()) throw new Error(`${c.key}: privilegio senza nome (${f.key})`);
+    if (!Array.isArray(f.gained_at)) throw new Error(`${c.key}/${f.key}: gained_at non è un array`);
+
+    // `gained_at` vuoto = colonna della tabella di progressione, non un
+    // privilegio: Rage Damage, il numero di Rages, il Proficiency Bonus, e i
+    // "Core Traits" (che sono una tabella markdown con le abilità a scelta e
+    // l'equipaggiamento iniziale — materiale per la spec delle scelte guidate,
+    // non per questa). Da 3 a 16 voci per classe finiscono qui.
+    if (f.gained_at.length === 0) continue;
+
+    if (!f.desc?.trim()) throw new Error(`${c.key}/${f.key}: privilegio senza testo`);
+
+    testo[f.key] = f.desc.trim();
+
+    for (const g of f.gained_at) {
+      if (!Number.isInteger(g.level) || g.level < 1 || g.level > 20) {
+        throw new Error(`${c.key}/${f.key}: livello fuori scala ${g.level}`);
+      }
+      voci.push({ level: g.level, name: f.name.trim(), key: f.key });
+    }
+  }
+
+  if (voci.length === 0) throw new Error(`classe ${id}: nessun privilegio estratto`);
+
+  // `gained_at` arriva disordinato — l'Ability Score Improvement del Barbaro
+  // torna come [12, 16, 4, 8]. Senza questo il pannello elencherebbe i livelli
+  // a caso, e sembrerebbe un guasto dei dati.
+  voci.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "en"));
+  classi[id] = voci;
+}
+
+// --- Specie ---------------------------------------------------------------
+
+const specie: Record<
+  string,
+  { tratti: { name: string; key: string }[]; taglia: string; velocita: string }
+> = {};
+const apiSpecie = await scarica<ApiSpecies>("species");
+const speciePerChiave = new Map(apiSpecie.map((s) => [s.key, s]));
+
+for (const id of Object.keys(SPECIES)) {
+  if (!(id in SPECIE)) {
+    throw new Error(`specie ${id} in data.ts non è mappata (usa null se non è nell'SRD)`);
+  }
+}
+
+for (const [id, srd] of Object.entries(SPECIE)) {
+  if (srd === null) continue; // Aasimar: assenza dichiarata sopra.
+
+  const s = speciePerChiave.get(`${DOC}_${srd}`);
+  if (!s) {
+    throw new Error(`specie ${id}: manca ${DOC}_${srd} fra le ${speciePerChiave.size} ricevute`);
+  }
+
+  // `type` è nullable, e i tre valori hanno significati diversi: "SIZE" e
+  // "SPEED" sono dati di scheda travestiti da tratti, null è un tratto vero.
+  const taglia = s.traits.find((t) => t.type === "SIZE")?.desc?.trim() ?? "";
+  const velocita = s.traits.find((t) => t.type === "SPEED")?.desc?.trim() ?? "";
+  if (!taglia) throw new Error(`specie ${id}: nessun tratto SIZE`);
+  if (!velocita) throw new Error(`specie ${id}: nessun tratto SPEED`);
+
+  const tratti = s.traits
+    .filter((t) => t.type === null)
+    .sort((a, b) => a.order - b.order)
+    .map((t) => {
+      if (!t.name?.trim()) throw new Error(`specie ${id}: tratto senza nome`);
+      if (!t.desc?.trim()) throw new Error(`specie ${id}/${t.name}: tratto senza testo`);
+      // I tratti di specie non hanno una chiave propria nell'API: se la
+      // costruisce, con lo stesso prefisso delle classi per non collidere.
+      const key = `${s.key}_${slug(t.name)}`;
+      testo[key] = t.desc.trim();
+      return { name: t.name.trim(), key };
+    });
+
+  if (tratti.length === 0) throw new Error(`specie ${id}: nessun tratto`);
+  specie[id] = { tratti, taglia, velocita };
+}
+
+// --- Scrittura ------------------------------------------------------------
+
+const j = (s: string) => JSON.stringify(s);
+
+const CREDITI = `/**
+ * FILE GENERATO da scripts/srd-data.ts — non modificare a mano.
+ * Rigenera con: pnpm srd:dati
+ *
+ * Contenuto di gioco da System Reference Document 5.2,
+ * © Wizards of the Coast, su licenza CC BY 4.0
+ * (https://creativecommons.org/licenses/by/4.0/).
+ * Estratti non modificati. Via Open5e (https://open5e.com).
+ */`;
+
+writeFileSync(
+  "src/game/srd-data.generated.ts",
+  `${CREDITI}
+
+/** Un privilegio a un livello. \`key\` trova il testo in SRD_TEXT. */
+export const CLASS_FEATURES: Record<
+  string,
+  readonly { readonly level: number; readonly name: string; readonly key: string }[]
+> = {
+${Object.entries(classi)
+  .map(
+    ([id, voci]) =>
+      `  ${id}: [\n${voci
+        .map((v) => `    { level: ${v.level}, name: ${j(v.name)}, key: ${j(v.key)} },`)
+        .join("\n")}\n  ],`,
+  )
+  .join("\n")}
+};
+
+/** Tratti di specie dall'SRD. L'Aasimar non c'è: il ripiego sta in manual.ts. */
+export const SPECIES_SRD: Record<
+  string,
+  {
+    readonly tratti: readonly { readonly name: string; readonly key: string }[];
+    readonly taglia: string;
+    readonly velocita: string;
+  }
+> = {
+${Object.entries(specie)
+  .map(
+    ([id, s]) =>
+      `  ${id}: {\n    tratti: [\n${s.tratti
+        .map((t) => `      { name: ${j(t.name)}, key: ${j(t.key)} },`)
+        .join("\n")}\n    ],\n    taglia: ${j(s.taglia)},\n    velocita: ${j(s.velocita)},\n  },`,
+  )
+  .join("\n")}
+};
+`,
+  "utf8",
+);
+
+writeFileSync(
+  "src/game/srd-text.generated.ts",
+  `${CREDITI}
+
+/**
+ * Testo di ogni privilegio e tratto, per chiave.
+ *
+ * Sta in un file suo e non accanto ai nomi perché pesa ~90 KB: la scheda in
+ * lettura è un componente server e lo importa direttamente (il browser riceve
+ * solo l'HTML di ciò che serve), mentre il form è client e lo carica con un
+ * import() dinamico al primo pannello aperto. Tenerli separati è ciò che rende
+ * possibili entrambe le cose.
+ */
+export const SRD_TEXT: Record<string, string> = {
+${Object.entries(testo)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([k, v]) => `  ${j(k)}: ${j(v)},`)
+  .join("\n")}
+};
+`,
+  "utf8",
+);
+
+const voci = Object.values(classi).reduce((n, v) => n + v.length, 0);
+const tratti = Object.values(specie).reduce((n, s) => n + s.tratti.length, 0);
+const kbTesto = (Buffer.byteLength(JSON.stringify(testo), "utf8") / 1024).toFixed(1);
+
+console.log("scritti src/game/srd-data.generated.ts e srd-text.generated.ts");
+console.log(`  ${Object.keys(classi).length} classi, ${voci} voci di privilegio`);
+console.log(`  ${Object.keys(specie).length} specie, ${tratti} tratti`);
+console.log(`  SRD_TEXT: ${Object.keys(testo).length} chiavi, ${kbTesto} KB`);

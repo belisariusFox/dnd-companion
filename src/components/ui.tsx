@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { ManualGroup } from "@/game/manual.ts";
 import type { Derived } from "@/game/rules.ts";
 import { urlRitratto } from "@/lib/portrait";
 import { wikiSearchPath, wikiUrl, type WikiCategory } from "@/lib/wiki";
@@ -278,3 +279,134 @@ export function Avatar({ name, portrait }: { name: string; portrait?: string | n
 }
 
 export { sign };
+
+/**
+ * Il testo dell'SRD, che è markdown leggero.
+ *
+ * Nei dati veri compaiono tre cose: paragrafi separati da riga vuota, grassetto
+ * `**così**` per i sotto-effetti («**Forceful Blow.** Il bersaglio…»), e corsivo
+ * `*così*`. Il corsivo l'ho scoperto guardando: sono 70 occorrenze in 25 voci, e
+ * la prima è dentro Rage — trattarlo solo come grassetto lasciava gli asterischi
+ * a vista nel primo privilegio della prima classe.
+ *
+ * Tre sintassi si convertono in dieci righe. Una libreria markdown per tre
+ * sarebbe una dipendenza per niente.
+ *
+ * Due privilegi su 205 contengono una tabella a pipe — Wild Shape del Druido e
+ * Font of Magic dello Stregone. Non si costruisce un renderer di tabelle per due
+ * voci: `whitespace-pre-line` tiene le righe a capo e restano leggibili.
+ */
+export function TestoSrd({ desc }: { desc: string }) {
+  return (
+    <div className="flex flex-col gap-2 font-prose text-[0.9375rem] leading-relaxed">
+      {desc.split(/\n{2,}/).map((par, i) => (
+        <p key={i} className="whitespace-pre-line">
+          {/* `\*\*?` prende uno o due asterischi: il gruppo di cattura tiene i
+              delimitatori nei pezzi, e i controlli sulla lunghezza scartano i
+              casi degeneri («**» da solo). */}
+          {par.split(/(\*\*?[^*]+\*\*?)/).map((pezzo, k) => {
+            if (pezzo.startsWith("**") && pezzo.endsWith("**") && pezzo.length > 4) {
+              return <strong key={k}>{pezzo.slice(2, -2)}</strong>;
+            }
+            if (pezzo.startsWith("*") && pezzo.endsWith("*") && pezzo.length > 2) {
+              return <em key={k}>{pezzo.slice(1, -1)}</em>;
+            }
+            return pezzo;
+          })}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * L'attribuzione che CC BY 4.0 richiede: autore, titolo, licenza col link, e
+ * l'indicazione che sono estratti non modificati. Non è decorazione, è la
+ * condizione a cui questo contenuto può stare qui.
+ */
+export function CreditiSrd() {
+  return (
+    <p className="mt-6 border-t border-rule pt-3 text-[0.75rem] text-ink-faint">
+      Contenuto di gioco da <em>System Reference Document 5.2</em>, © Wizards of the Coast, su
+      licenza{" "}
+      <a
+        href="https://creativecommons.org/licenses/by/4.0/"
+        target="_blank"
+        rel="noreferrer noopener"
+        className="underline hover:text-accent"
+      >
+        CC BY 4.0
+      </a>
+      . Estratti non modificati.
+    </p>
+  );
+}
+
+/**
+ * Un gruppo di voci dal manuale, una per riga e apribili: intestazione, link al
+ * wiki, elenco.
+ *
+ * Serve i pannelli del form, dove la domanda è «cosa sto scegliendo» e lo spazio
+ * non è contato. La scheda in lettura ha il suo `DalManuale`, che gli stessi nomi
+ * li mette in riga separati da `·`: là la densità serve la stampa, e non è una
+ * duplicazione da unificare ma due risposte a due domande diverse.
+ *
+ * `testoDi` è una funzione e non una mappa perché in questo file non si può
+ * importare `SRD_TEXT`: pesa ~90 KB e i chiamanti sono componenti client, che lo
+ * caricano con un `import()` dinamico e passano la lettura qui. Senza `testoDi`
+ * le voci restano righe semplici — il caso giusto per i benefici di un
+ * background, che testo non ne hanno.
+ */
+export function ElencoManuale({
+  group,
+  testoDi,
+}: {
+  group: ManualGroup;
+  testoDi?: (key: string) => string | undefined;
+}) {
+  return (
+    <div className="avoid-break">
+      <p className="mb-1 flex items-center gap-2">
+        <span className="text-[0.9375rem] font-semibold">{group.source}</span>
+        <WikiLink name={group.term} />
+      </p>
+      <ul className="flex flex-col">
+        {group.items.map((item, i) => {
+          const desc = item.key ? testoDi?.(item.key) : undefined;
+          const etichetta = (
+            <>
+              {item.level !== undefined ? (
+                <span className="num mr-2 text-ink-faint tabular-nums">{item.level}</span>
+              ) : null}
+              {item.name}
+            </>
+          );
+
+          // Senza testo resta una riga: un <details> che si apre sul nulla è
+          // peggio di una voce che non si apre.
+          if (!desc) {
+            return (
+              <li key={`${item.name}-${i}`} className="py-1 text-[0.9375rem]">
+                {etichetta}
+              </li>
+            );
+          }
+
+          return (
+            <li key={`${item.name}-${i}`}>
+              <details className="border-b border-rule py-1 last:border-0">
+                <summary className="cursor-pointer list-none text-[0.9375rem] [&::-webkit-details-marker]:hidden">
+                  <span className="mr-1 text-ink-faint">▸</span>
+                  {etichetta}
+                </summary>
+                <div className="pt-2 pb-1 pl-5">
+                  <TestoSrd desc={desc} />
+                </div>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

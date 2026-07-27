@@ -2,26 +2,32 @@
 import assert from "node:assert/strict";
 import { emptyCharacter, type Character } from "./character.ts";
 import { BACKGROUNDS, CLASSES, SKILLS, SPECIES } from "./data.ts";
-import { BACKGROUND_GRANTS, CLASS_FEATURES, SPECIES_TRAITS } from "./manual-data.generated.ts";
+import { BACKGROUND_GRANTS } from "./manual-data.generated.ts";
 import {
   backgroundGrants,
+  backgroundOf,
+  classFeatures,
   classGroups,
   cleanOriginBoosts,
   fromBackground,
   originBoostsError,
   speciesGroup,
+  speciesTraits,
 } from "./manual.ts";
 import { abilityScore, saveBonus, skillBonus } from "./rules.ts";
+import { SRD_TEXT } from "./srd-text.generated.ts";
 
 const make = (patch: Partial<Character>): Character => ({ ...emptyCharacter("test"), ...patch });
 
 // --- Copertura: i dati generati devono coprire le tabelle dell'app ---------
 
 for (const id of Object.keys(CLASSES)) {
-  assert.ok(CLASS_FEATURES[id]?.length, `nessun privilegio per la classe ${id}`);
+  assert.ok(classFeatures(id, 20).length > 0, `nessun privilegio per la classe ${id}`);
 }
+// Passa da `speciesTraits` e non dalla tabella grezza: così copre anche il
+// ripiego dell'Aasimar, che è la sola specie a non venire dall'SRD.
 for (const id of Object.keys(SPECIES)) {
-  assert.ok(SPECIES_TRAITS[id]?.tratti.length, `nessun tratto per la specie ${id}`);
+  assert.ok(speciesTraits(id)?.tratti.length, `nessun tratto per la specie ${id}`);
 }
 for (const id of Object.keys(BACKGROUNDS)) {
   const b = BACKGROUND_GRANTS[id];
@@ -32,12 +38,15 @@ for (const id of Object.keys(BACKGROUNDS)) {
   for (const s of b.abilita) assert.ok(s in SKILLS, `${id}: abilità sconosciuta ${s}`);
 }
 
-// Ogni privilegio sta fra il 1° e il 20° livello: un livello fuori scala
-// vorrebbe dire che la tabella è stata letta male.
-for (const [id, voci] of Object.entries(CLASS_FEATURES)) {
-  for (const [livello, nome] of voci) {
-    assert.ok(livello >= 1 && livello <= 20, `${id}: livello ${livello} fuori scala`);
-    assert.ok(nome.trim().length > 0, `${id}: nome vuoto al livello ${livello}`);
+// Ogni privilegio sta fra il 1° e il 20° livello, ha un nome, ha una chiave, e
+// quella chiave ha testo. Un testo vuoto è un <details> che si apre sul nulla, e
+// va scoperto qui e non a tavola.
+for (const id of Object.keys(CLASSES)) {
+  for (const v of classFeatures(id, 20)) {
+    assert.ok((v.level ?? 0) >= 1 && (v.level ?? 0) <= 20, `${id}: livello ${v.level} fuori scala`);
+    assert.ok(v.name.trim().length > 0, `${id}: nome vuoto al livello ${v.level}`);
+    assert.ok(v.key, `${id}/${v.name}: voce senza chiave`);
+    assert.ok(SRD_TEXT[v.key!]?.trim(), `${id}/${v.name}: chiave ${v.key} senza testo`);
   }
 }
 
@@ -168,5 +177,55 @@ assert.equal(skillBonus(conPunti, "arcano").value, 3, "e così le abilità");
 
 // Le schede vecchie non hanno il campo: per loro non cambia niente.
 assert.equal(abilityScore(make({ abilities: { for: 16, des: 10, cos: 10, int: 10, sag: 10, car: 10 } }), "for"), 16);
+
+// --- Dati SRD per chiave --------------------------------------------------
+
+// I numeri sono quelli misurati sull'API, non a occhio: se cambiano, è cambiata
+// la fonte, e va guardato invece che adeguato.
+assert.equal(classFeatures("barbaro", 5).length, 10, "Barbaro 5: 10 voci");
+assert.equal(classFeatures("barbaro", 20).length, 23, "Barbaro 20: 23 voci");
+assert.equal(classFeatures("barbaro", 99).length, 23, "oltre il 20 non aggiunge niente");
+assert.deepEqual(classFeatures("barbaro", 0), [], "livello 0: niente, non un errore");
+assert.deepEqual(classFeatures("necromante", 5), [], "classe inventata: lista vuota");
+
+// I livelli devono salire: gained_at arriva disordinato dall'API ([12,16,4,8]) e
+// senza l'ordinamento nello script il pannello sarebbe illeggibile.
+const barb = classFeatures("barbaro", 20);
+for (let i = 1; i < barb.length; i++) {
+  assert.ok(
+    (barb[i].level ?? 0) >= (barb[i - 1].level ?? 0),
+    `livelli non ordinati alla posizione ${i}`,
+  );
+}
+
+// Specie: le nove dell'SRD hanno testo, taglia e velocità.
+const drago = speciesTraits("dragonide");
+assert.ok(drago, "il Dragonide c'è");
+assert.equal(drago.tratti.length, 5);
+assert.deepEqual(
+  drago.tratti.map((t) => t.name),
+  ["Draconic Ancestry", "Breath Weapon", "Damage Resistance", "Darkvision", "Draconic Flight"],
+  "tratti nell'ordine del manuale",
+);
+assert.ok(drago.taglia.includes("Medium"));
+assert.ok(drago.velocita.includes("30"));
+assert.ok(SRD_TEXT[drago.tratti[0].key!]?.trim(), "i tratti di specie hanno testo");
+
+// L'Aasimar non è nell'SRD: ripiega sui nomi da wikidot, **senza** testo. È il
+// caso dichiarato nella spec, quindi è un assert e non una scoperta.
+const aasimar = speciesTraits("aasimar");
+assert.ok(aasimar, "l'Aasimar non sparisce");
+assert.ok(aasimar.tratti.length > 0, "l'Aasimar tiene i nomi dei tratti");
+assert.equal(aasimar.tratti[0].key, undefined, "senza chiave: non ha testo SRD");
+
+assert.equal(speciesTraits("marziano"), null, "specie inventata: null");
+
+// Background: invariati, vengono da wikidot e coprono tutti 16.
+const origineAccolito = backgroundOf("accolito");
+assert.ok(origineAccolito, "l'Accolito c'è");
+assert.deepEqual(origineAccolito.skills, ["intuizione", "religione"]);
+assert.equal(origineAccolito.abilities.length, 3, "tre caratteristiche per i punti d'origine");
+assert.equal(origineAccolito.label, "Accolito", "l'etichetta la mette backgroundOf");
+assert.equal(backgroundOf("astronauta"), null);
 
 console.log("✓ dati di manuale ok");
