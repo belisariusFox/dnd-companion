@@ -9,6 +9,7 @@ import {
   armorClass,
   carryCapacity,
   casterLevel,
+  concentrationDC,
   hitDice,
   initiative,
   longRest,
@@ -307,5 +308,21 @@ const lungo = longRest(warlockStanco);
 assert.equal(lungo.pactSlotsUsed, 0);
 assert.equal(lungo.features[1].uses?.used, 0);
 assert.equal(lungo.features[2].uses?.used, 1, "«nessuno» non torna nemmeno col lungo");
+
+// --- Concentrazione -------------------------------------------------------
+
+// La metà arrotondata per difetto sotto i 20 danni resta sotto 10: è il caso in
+// cui al tavolo si sbaglia, perché si dimentica il minimo.
+assert.equal(concentrationDC(0), 10);
+assert.equal(concentrationDC(9), 10, "metà di 9 è 4: vince il minimo");
+assert.equal(concentrationDC(20), 10, "esattamente 10, non 11");
+assert.equal(concentrationDC(21), 10, "metà di 21 arrotonda per difetto");
+assert.equal(concentrationDC(22), 11);
+assert.equal(concentrationDC(45), 22);
+
+// Otto ore di sonno chiudono la concentrazione; un'ora di riposo breve no.
+const concentrato = { ...warlockStanco, concentratingOn: "Vincolo Arcano" };
+assert.equal(longRest(concentrato).concentratingOn, null);
+assert.equal(shortRest(concentrato).concentratingOn, "Vincolo Arcano");
 
 console.log("✓ regole ok");

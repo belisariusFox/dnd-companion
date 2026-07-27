@@ -47,6 +47,45 @@ export function activeCombatant(e: Encounter): Combatant | null {
   return e.combatants[e.turn];
 }
 
+/**
+ * Come sta messo *un* personaggio nello scontro in corso.
+ *
+ * Lo scontro è una lista, ma dalla sua scheda il giocatore ha una sola domanda:
+ * tocca a me? Questa la risponde in un colpo, e resta una funzione pura così il
+ * banner e la barra in basso leggono lo stesso verdetto.
+ */
+export type TurnStatus = {
+  round: number;
+  /** Falso finché il DM non fa partire il primo turno: è la finestra per dichiarare l'iniziativa. */
+  started: boolean;
+  mine: boolean;
+  /** Il prossimo della fila: serve a prepararsi, non a fare qualcosa. */
+  next: boolean;
+  /** Nome di chi sta giocando adesso. */
+  current: string | null;
+  initiative: number;
+};
+
+/** `null` se non c'è scontro o se questo personaggio non è in fila. */
+export function turnStatus(e: Encounter | null, characterId: string): TurnStatus | null {
+  if (!e) return null;
+
+  const index = e.combatants.findIndex((c) => c.characterId === characterId);
+  if (index === -1) return null;
+
+  const n = e.combatants.length;
+  const started = e.turn >= 0 && e.turn < n;
+
+  return {
+    round: e.round,
+    started,
+    mine: started && e.turn === index,
+    next: started && n > 1 && (e.turn + 1) % n === index,
+    current: started ? e.combatants[e.turn].name : null,
+    initiative: e.combatants[index].initiative,
+  };
+}
+
 /** Turno successivo. Alla fine della fila ricomincia e il round avanza. */
 export function advance(e: Encounter): { turn: number; round: number } {
   const n = e.combatants.length;

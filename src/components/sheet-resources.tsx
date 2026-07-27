@@ -1,7 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
+  impostaConcentrazione,
+  impostaIspirazione,
   recuperaDadoVita,
   riposoBreve,
   riposoLungo,
@@ -11,8 +13,10 @@ import {
   usaSlot,
   usaSlotPatto,
 } from "@/app/actions";
+import { numClass, sign } from "@/components/ui";
 import type { Feature } from "@/game/character.ts";
 import type { DeathOutcome } from "@/game/resources.ts";
+import { concentrationDC } from "@/game/rules.ts";
 
 /**
  * Consumo delle risorse durante il gioco. Ogni controllo scrive subito: qui non
@@ -291,6 +295,152 @@ export function RestButtons({ characterId }: { characterId: string }) {
         Il breve ridà gli slot del patto e le capacità che si recuperano così. I PF no: quelli si
         riprendono spendendo Dadi Vita.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Concentrazione in corso.
+ *
+ * Compare solo quando c'è qualcosa da tenere. La parte utile non è il nome, che
+ * si ricorda: è la CD del tiro salvezza quando arriva un colpo, perché «10 o
+ * metà dei danni» al tavolo diventa sempre «metà dei danni» e con un colpo da 9
+ * il conto viene sbagliato.
+ */
+export function Concentrazione({
+  characterId,
+  spell,
+  tsCostituzione,
+}: {
+  characterId: string;
+  spell: string;
+  tsCostituzione: number;
+}) {
+  const [inCorso, azione] = useAzione();
+  const [danni, setDanni] = useState("");
+
+  const n = Number(danni);
+  const cd = danni !== "" && Number.isFinite(n) && n > 0 ? concentrationDC(n) : null;
+
+  return (
+    <div className="mt-4 rounded-md border border-magic px-3 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0">
+          <span className="label-caps block">Concentrazione</span>
+          <span className="block truncate text-[1.0625rem] font-semibold">{spell}</span>
+        </span>
+        <button
+          type="button"
+          disabled={inCorso}
+          onClick={() => azione(() => impostaConcentrazione(characterId, null))}
+          data-print="hide"
+          className="min-h-11 shrink-0 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-danger hover:text-danger disabled:opacity-40"
+        >
+          Interrompi
+        </button>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-rule pt-2" data-print="hide">
+        <label className="flex w-24 flex-col gap-1">
+          <span className="label-caps">Danni subiti</span>
+          <input
+            type="number"
+            min={0}
+            inputMode="numeric"
+            value={danni}
+            onChange={(e) => setDanni(e.target.value)}
+            placeholder="—"
+            className={numClass}
+          />
+        </label>
+        <p className="text-[0.9375rem]">
+          {cd === null ? (
+            <span className="text-ink-faint">CD 10, o metà dei danni se è di più.</span>
+          ) : (
+            <>
+              <span className="num text-[1.25rem] font-semibold">CD {cd}</span>{" "}
+              <span className="text-ink-muted">
+                su Costituzione ({sign(tsCostituzione)}) per non perderla.
+              </span>
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Interruttore accanto a un incantesimo che richiede concentrazione. */
+export function ToggleConcentrazione({
+  characterId,
+  spell,
+  attiva,
+}: {
+  characterId: string;
+  spell: string;
+  attiva: boolean;
+}) {
+  const [inCorso, azione] = useAzione();
+
+  return (
+    <button
+      type="button"
+      disabled={inCorso}
+      onClick={() => azione(() => impostaConcentrazione(characterId, attiva ? null : spell))}
+      data-print="hide"
+      aria-pressed={attiva}
+      className={`label-caps shrink-0 rounded-md border px-1.5 py-1 transition-colors duration-150 disabled:opacity-40 ${
+        attiva
+          ? "border-magic bg-magic text-on-accent"
+          : "border-rule hover:border-magic hover:text-magic"
+      }`}
+    >
+      conc.
+    </button>
+  );
+}
+
+/**
+ * Ispirazione Eroica. Ce l'hai o non ce l'hai: nessun contatore, perché la
+ * regola 2024 non permette di accumularne due. La dà il DM, la spende chi tira.
+ */
+export function Ispirazione({
+  characterId,
+  attiva,
+  canEdit,
+}: {
+  characterId: string;
+  attiva: boolean;
+  canEdit: boolean;
+}) {
+  const [inCorso, azione] = useAzione();
+
+  return (
+    <div className="mt-3 flex min-h-12 items-center justify-between gap-3 border-t border-rule pt-3">
+      <span className="min-w-0">
+        <span className="label-caps block">Ispirazione Eroica</span>
+        <span className="text-[0.8125rem] text-ink-muted">
+          {attiva ? "Ritira un d20, una volta." : "Nessuna: la assegna il DM."}
+        </span>
+      </span>
+      {canEdit ? (
+        <button
+          type="button"
+          disabled={inCorso}
+          onClick={() => azione(() => impostaIspirazione(characterId, !attiva))}
+          data-print="hide"
+          aria-pressed={attiva}
+          className={`min-h-11 shrink-0 rounded-md px-3 text-[0.875rem] font-semibold transition-colors duration-150 disabled:opacity-40 ${
+            attiva
+              ? "bg-accent text-on-accent"
+              : "border border-rule-strong hover:border-accent hover:text-accent"
+          }`}
+        >
+          {attiva ? "Spendi" : "Assegna"}
+        </button>
+      ) : (
+        <span className="num text-[1.25rem] font-semibold">{attiva ? "sì" : "—"}</span>
+      )}
     </div>
   );
 }

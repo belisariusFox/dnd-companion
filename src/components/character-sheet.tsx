@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { HpTrack } from "@/components/hp-track";
+import { HpTrack, ProviderPf } from "@/components/hp-track";
+import { BannerTurno, BarraAzioni } from "@/components/turno";
 import {
   AbilityBlock,
   ConditionPill,
@@ -13,14 +14,18 @@ import {
 import { DeathRollEntry, RollCalculator, type RollOption } from "@/components/roll-entry";
 import { PrintButton } from "@/components/print-button";
 import {
+  Concentrazione,
   DeathSaves,
   HitDieRow,
+  Ispirazione,
   RestButtons,
   SlotDots,
+  ToggleConcentrazione,
   UsesCounter,
 } from "@/components/sheet-resources";
 import { ABILITIES, ABILITY_LABEL, SKILLS, type SkillId } from "@/game/data.ts";
 import { deathOutcome } from "@/game/resources.ts";
+import type { TurnStatus } from "@/game/encounter.ts";
 import { classInfo, type Character } from "@/game/character.ts";
 import {
   abilityMod,
@@ -47,10 +52,13 @@ export function CharacterSheet({
   id,
   c,
   canEdit = false,
+  turno = null,
 }: {
   id: string;
   c: Character;
   canEdit?: boolean;
+  /** Presente solo se questo personaggio è in fila in uno scontro aperto. */
+  turno?: TurnStatus | null;
 }) {
   const pb = proficiencyBonus(c);
 
@@ -85,17 +93,19 @@ export function CharacterSheet({
     .join(" / ");
 
   return (
-    <>
+    <ProviderPf characterId={id} initial={c.hp.current} max={hpMax.value} temp={c.hp.temp}>
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        {/* `flex-wrap`: al telefono i tre bottoni non stanno in riga accanto al
+            nome e finivano sopra il titolo, fuori dallo schermo. */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="label-caps">Scheda personaggio · D&amp;D 5.5e</p>
             <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">{c.name}</h1>
             <p className="mt-1 text-[0.9375rem] text-ink-muted">
               {[c.species, classLine, c.background].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div className="flex shrink-0 gap-2" data-print="hide">
+          <div className="flex flex-wrap gap-2" data-print="hide">
             {/* Il modulo ufficiale compilato: `a` normale, non Link, perché è un
                 file da scaricare e non una pagina da navigare. */}
             <a
@@ -124,11 +134,22 @@ export function CharacterSheet({
         </dl>
       </header>
 
+      {/* Durante uno scontro la scheda resta aperta: il turno va detto qui, non
+          solo sulla pagina del combattimento. */}
+      {turno ? (
+        <BannerTurno
+          stato={turno}
+          characterId={id}
+          bonus={initiative(c).value}
+          canEdit={canEdit}
+        />
+      ) : null}
+
       <div className="grid gap-8 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10">
         {/* Colonna sinistra: ciò che serve durante il combattimento. */}
         <div className="flex flex-col gap-8">
           <Section title="Vitali">
-            <HpTrack characterId={id} max={hpMax.value} initial={c.hp.current} temp={c.hp.temp} />
+            <HpTrack />
             <div className="mt-4 grid grid-cols-4 gap-1 border-t border-rule pt-3">
               {/* La sigla dice con quale caratteristica è calcolata: con Iron Chin
                   la CA nasce dalla Costituzione e senza scritta sembra un errore. */}
@@ -146,6 +167,22 @@ export function CharacterSheet({
               />
               <DerivedStat label="Perc. passiva" d={passivePerception(c)} format={String} />
             </div>
+
+            {/* La concentrazione è uno stato vitale come i PF: se sta fra gli
+                incantesimi, sparisce dallo schermo proprio quando arriva il colpo. */}
+            {c.concentratingOn ? (
+              <Concentrazione
+                characterId={id}
+                spell={c.concentratingOn}
+                tsCostituzione={saveBonus(c, "cos").value}
+              />
+            ) : null}
+
+            <Ispirazione
+              characterId={id}
+              attiva={c.heroicInspiration ?? false}
+              canEdit={canEdit}
+            />
 
             {canEdit ? <RestButtons characterId={id} /> : null}
           </Section>
@@ -326,9 +363,25 @@ export function CharacterSheet({
                       <span className="flex items-center gap-2">
                         {s.name}
                         <WikiLink name={s.name} category="incantesimo" />
+                        {/* La concentrazione si dichiara da qui: è il momento in
+                            cui la si inizia davvero, cioè quando si lancia. */}
+                        {s.concentration && canEdit ? (
+                          <ToggleConcentrazione
+                            characterId={id}
+                            spell={s.name}
+                            attiva={c.concentratingOn === s.name}
+                          />
+                        ) : null}
                       </span>
                     }
-                    hint={s.prepared ? "preparato" : undefined}
+                    // Per chi non può toccare niente (e sulla carta stampata) la
+                    // concentrazione resta scritta, visto che non c'è il pulsante.
+                    hint={[
+                      s.prepared ? "preparato" : null,
+                      s.concentration && !canEdit ? "conc." : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     value={`${s.level}°`}
                   />
                   <Testo value={s.notes} />
@@ -394,7 +447,10 @@ export function CharacterSheet({
           </Section>
         </div>
       </div>
-    </>
+
+      {/* Sul telefono i PF restano sotto il pollice anche in fondo alla scheda. */}
+      {canEdit ? <BarraAzioni stato={turno} /> : null}
+    </ProviderPf>
   );
 }
 

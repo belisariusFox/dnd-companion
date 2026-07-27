@@ -193,6 +193,63 @@ drop policy if exists encounters_write on public.encounters;
 create policy encounters_write on public.encounters
   for all using (public.is_dm()) with check (public.is_dm());
 
+-- L'iniziativa però la tira ogni giocatore al proprio posto, e con la policy qui
+-- sopra il DM finirebbe a ricopiare cinque numeri dettati a voce. Questa funzione
+-- è l'unica crepa nel muro: `security definer` per scavalcare la policy, con i
+-- controlli fatti a mano qui dentro.
+--
+-- Solo prima del primo turno. A scontro iniziato riordinare la fila sposterebbe
+-- il giro sotto i piedi di chi sta giocando, e a quel punto l'iniziativa è una
+-- correzione che spetta al DM, che ha già il suo campo sul tabellone.
+create or replace function public.set_own_initiative(p_character_id uuid, p_value int)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  e public.encounters%rowtype;
+begin
+  if not exists (
+    select 1 from public.characters
+    where id = p_character_id
+      and public.is_member()
+      and (owner_id = auth.uid() or public.is_dm())
+  ) then
+    raise exception 'Non è la tua scheda.' using errcode = '42501';
+  end if;
+
+  select * into e from public.encounters where active limit 1;
+  if not found then
+    raise exception 'Nessun combattimento in corso.' using errcode = 'P0002';
+  end if;
+
+  if e.turn >= 0 then
+    raise exception 'Combattimento già iniziato: l''iniziativa la corregge il DM.'
+      using errcode = 'P0001';
+  end if;
+
+  -- Stesso ordinamento di sortByInitiative in src/game/encounter.ts: iniziativa
+  -- decrescente, poi il nome. Due dispositivi devono vedere la stessa fila.
+  update public.encounters set
+    combatants = coalesce((
+      select jsonb_agg(x order by (x ->> 'initiative')::int desc, x ->> 'name')
+      from (
+        select case
+                 when c ->> 'characterId' = p_character_id::text
+                   then jsonb_set(c, '{initiative}', to_jsonb(greatest(-20, least(60, p_value))))
+                 else c
+               end as x
+        from jsonb_array_elements(e.combatants) as c
+      ) s
+    ), '[]'::jsonb),
+    updated_at = now()
+  where id = e.id;
+end $$;
+
+revoke all on function public.set_own_initiative(uuid, int) from public;
+grant execute on function public.set_own_initiative(uuid, int) to authenticated;
+
 -- manuali: il gruppo consulta, il DM decide cosa c'è sullo scaffale.
 drop policy if exists manuals_select on public.manuals;
 create policy manuals_select on public.manuals

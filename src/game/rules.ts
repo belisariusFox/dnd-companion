@@ -296,6 +296,15 @@ export function attackBonus(c: Character, attack: Character["attacks"][number]):
   return mod + pb + (attack.bonus ?? 0) - exhaustionPenalty(c);
 }
 
+/**
+ * CD del tiro salvezza su Costituzione per non perdere la concentrazione:
+ * 10, oppure metà dei danni subiti se è di più. È il conto che al tavolo si
+ * sbaglia sempre, perché con un colpo da 9 la metà arrotondata resta sotto 10.
+ */
+export function concentrationDC(damage: number): number {
+  return Math.max(10, Math.floor(Math.max(0, damage) / 2));
+}
+
 /** Riposo lungo: PF pieni, metà dei Dadi Vita recuperati, slot pieni, esaurimento −1. */
 export function longRest(c: Character): Character {
   const dice = hitDice(c);
@@ -310,6 +319,9 @@ export function longRest(c: Character): Character {
     spellSlotsUsed: {},
     pactSlotsUsed: 0,
     deathSaves: { successes: 0, failures: 0 },
+    // Otto ore di sonno chiudono qualsiasi concentrazione. Il riposo breve no:
+    // esistono incantesimi da concentrazione che durano più di un'ora.
+    concentratingOn: null,
     exhaustion: Math.max(0, c.exhaustion - 1),
     features: c.features.map((f) =>
       f.uses && f.uses.recharge !== "nessuno" ? { ...f, uses: { ...f.uses, used: 0 } } : f,

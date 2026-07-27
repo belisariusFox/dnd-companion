@@ -6,7 +6,10 @@ import {
   deathOutcome,
   markDeathSave,
   restoreHitDie,
+  setConcentration,
+  setInspiration,
   spendHitDie,
+  syncCharacter,
   syncDeathSaves,
   spendSlot,
   spendPactSlot,
@@ -169,5 +172,34 @@ assert.deepEqual(syncDeathSaves(segnato).deathSaves, { successes: 0, failures: 3
 // Senza segni la scheda torna identica, senza oggetti nuovi per niente.
 const sano = make({ hp: { current: 20, temp: 0 } });
 assert.equal(syncDeathSaves(sano), sano, "niente da sistemare, nessuna copia");
+
+// --- Concentrazione -------------------------------------------------------
+
+const concentrato = setConcentration(sano, "Nube Mortale");
+assert.equal(concentrato.concentratingOn, "Nube Mortale");
+
+// La regola è che il secondo incantesimo fa cadere il primo: il campo è uno solo.
+assert.equal(setConcentration(concentrato, "Vincolo Arcano").concentratingOn, "Vincolo Arcano");
+assert.equal(setConcentration(concentrato, null).concentratingOn, null);
+assert.equal(setConcentration(concentrato, "   ").concentratingOn, null, "solo spazi = niente");
+
+// A zero PF si è privi di sensi: la concentrazione cade da sola, chiunque abbia
+// tolto i punti ferita.
+assert.equal(
+  syncCharacter({ ...concentrato, hp: { current: 0, temp: 0 } }).concentratingOn,
+  null,
+  "a terra non ci si concentra",
+);
+assert.equal(syncCharacter(concentrato).concentratingOn, "Nube Mortale", "in piedi resta");
+
+// Le due invarianti convivono: curato torna in piedi e mantiene ciò che teneva.
+const rialzato = syncCharacter({ ...concentrato, deathSaves: { successes: 1, failures: 2 } });
+assert.deepEqual(rialzato.deathSaves, { successes: 0, failures: 0 });
+assert.equal(rialzato.concentratingOn, "Nube Mortale");
+
+// --- Ispirazione Eroica ---------------------------------------------------
+
+assert.equal(setInspiration(sano, true).heroicInspiration, true);
+assert.equal(setInspiration(setInspiration(sano, true), false).heroicInspiration, false);
 
 console.log("✓ risorse ok");
