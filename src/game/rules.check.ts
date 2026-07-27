@@ -7,6 +7,7 @@ import { classInfo, emptyCharacter, groupFeatures, type Character, type Feature 
 import {
   abilityMod,
   armorClass,
+  carriedWeight,
   carryCapacity,
   casterLevel,
   concentrationDC,
@@ -24,6 +25,7 @@ import {
   spellSaveDC,
   spellSlots,
   spellcastingAbility,
+  wornGear,
 } from "./rules.ts";
 
 function make(patch: Partial<Character>): Character {
@@ -56,6 +58,16 @@ assert.equal(armorClass({ ...paladino, shield: true }).value, 19);
 
 // CA: armatura pesante ignora del tutto la Destrezza
 assert.equal(armorClass({ ...paladino, armor: "armaturaCompleta" }).value, 18);
+// E lo dice in modo leggibile: la pesante non «limita» la Destrezza, la esclude.
+assert.match(
+  armorClass({ ...paladino, armor: "armaturaCompleta" }).breakdown.join(" "),
+  /DES non si applica/,
+);
+assert.match(
+  armorClass(paladino).breakdown.join(" "),
+  /DES limitata a \+2/,
+  "la media invece la limita davvero",
+);
 
 // CA: Difesa senza Armatura del Barbaro
 const barbaro = make({
@@ -259,6 +271,30 @@ assert.equal(initiative(stanco).value, -4);
 
 // Capacità di carico
 assert.equal(carryCapacity(make({ abilities: { for: 15, des: 10, cos: 10, int: 10, sag: 10, car: 10 } })).value, 225);
+
+// --- L'armatura indossata è equipaggiamento e pesa ------------------------
+
+assert.deepEqual(wornGear(make({})), [], "senza armatura né scudo non si porta niente addosso");
+
+const inArmatura = make({ armor: "cottaDiMaglia", shield: true });
+assert.deepEqual(
+  wornGear(inArmatura).map((g) => [g.name, g.weight]),
+  [["Cotta di Maglia", 55], ["Scudo", 6]],
+  "pesi dalla tabella del manuale",
+);
+
+// Il peso trasportato li conta: prima l'armatura non pesava niente, e una Cotta
+// di Maglia da 55 libbre è la metà del carico di un personaggio medio.
+assert.equal(carriedWeight(make({})), 0);
+assert.equal(carriedWeight(inArmatura), 61, "55 armatura + 6 scudo");
+assert.equal(
+  carriedWeight({ ...inArmatura, inventory: [{ id: "x", name: "Corda", qty: 2, weight: 10 }] }),
+  81,
+  "61 addosso + 20 nello zaino",
+);
+
+// Solo scudo, senza armatura.
+assert.deepEqual(wornGear(make({ shield: true })).map((g) => g.name), ["Scudo"]);
 
 // Riposo lungo: PF pieni, metà dei Dadi Vita, slot ripristinati, esaurimento −1
 const provato: Character = {

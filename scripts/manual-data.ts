@@ -17,7 +17,7 @@
  */
 
 import { writeFile } from "node:fs/promises";
-import { CLASSES, SKILLS, SPECIES, BACKGROUNDS } from "../src/game/data.ts";
+import { ARMORS, CLASSES, SKILLS, SPECIES, BACKGROUNDS } from "../src/game/data.ts";
 import { wikiTerm } from "../src/lib/wiki.ts";
 
 const WIKI = "http://dnd2024.wikidot.com";
@@ -101,9 +101,18 @@ async function pagina(percorso: string): Promise<string> {
   });
   if (!res.ok) throw new Error(`${percorso} → ${res.status}`);
   const html = await res.text();
-  const corpo = html.match(/<div id="page-content">([\s\S]*?)<div class="page-tags">/);
-  if (!corpo) throw new Error(`${percorso}: corpo della pagina non trovato`);
-  return corpo[1];
+
+  const inizio = html.indexOf('<div id="page-content">');
+  if (inizio === -1) throw new Error(`${percorso}: corpo della pagina non trovato`);
+
+  // Il corpo finisce dove comincia la coda della pagina, e la coda non è sempre
+  // la stessa: le pagine senza tag (armor, per esempio) non hanno `page-tags`.
+  const resto = html.slice(inizio);
+  const chiusure = ['<div class="page-tags">', '<div class="page-info-break"', '<div class="page-options-container"']
+    .map((s) => resto.indexOf(s))
+    .filter((i) => i > 0);
+
+  return chiusure.length > 0 ? resto.slice(0, Math.min(...chiusure)) : resto;
 }
 
 /** Coppie «etichetta: valore» in grassetto, come le usa il wiki per i dati secchi. */
@@ -237,6 +246,61 @@ for (const id of Object.keys(BACKGROUNDS)) {
   console.log(`${id}: ${caratteristiche.join("/")} · ${abilita.join(", ")} · ${background[id].talento}`);
 }
 
+// --- Armature: peso, e verifica della tabella scritta a mano ---------------
+
+/** Nome sul wiki → chiave in data.ts. */
+const ARMOR_EN: Record<string, string> = {
+  "padded armor": "imbottita",
+  "leather armor": "cuoio",
+  "studded leather armor": "cuoioBorchiato",
+  "hide armor": "pelle",
+  "chain shirt": "camicaDiMaglia",
+  "scale mail": "cottaDiScaglie",
+  breastplate: "corazzaDiPiastre",
+  "half plate armor": "mezzaArmatura",
+  "ring mail": "maglaDiAnelli",
+  "chain mail": "cottaDiMaglia",
+  "splint armor": "corazzaDiStrisce",
+  "plate armor": "armaturaCompleta",
+};
+
+const pesi: Record<string, number> = {};
+let pesoScudo = 0;
+
+{
+  const corpo = await pagina("armor");
+  for (const t of corpo.match(/<table[\s\S]*?<\/table>/g) ?? []) {
+    for (const riga of (t.match(/<tr>[\s\S]*?<\/tr>/g) ?? []).slice(1)) {
+      const celle = [...riga.matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map((m) => testo(m[1]));
+      const nome = (celle[0] ?? "").toLowerCase();
+      const peso = Number((celle[4] ?? "").match(/([\d.]+)/)?.[1]);
+      if (!Number.isFinite(peso)) continue;
+
+      if (nome === "shield") {
+        pesoScudo = peso;
+        continue;
+      }
+
+      const id = ARMOR_EN[nome];
+      if (!id) throw new Error(`armatura non riconosciuta: "${nome}"`);
+      pesi[id] = peso;
+
+      // La CA base è scritta a mano in data.ts: qui si controlla contro la fonte.
+      const baseWiki = Number((celle[1] ?? "").match(/(\d+)/)?.[1]);
+      const nostra = ARMORS[id as keyof typeof ARMORS]?.base;
+      if (baseWiki !== nostra) {
+        throw new Error(`${id}: CA base ${nostra} in data.ts, ${baseWiki} sul wiki`);
+      }
+    }
+  }
+}
+
+for (const id of Object.keys(ARMORS)) {
+  if (!(id in pesi)) throw new Error(`nessun peso per l'armatura ${id}`);
+}
+if (pesoScudo === 0) throw new Error("nessun peso per lo scudo");
+console.log(`armature: ${Object.keys(pesi).length} pesi, CA base tutte verificate · scudo ${pesoScudo} lb`);
+
 // --- Scrittura -------------------------------------------------------------
 
 const j = (v: unknown) => JSON.stringify(v);
@@ -289,6 +353,15 @@ ${Object.entries(background)
   )
   .join("\n")}
 };
+
+/** Peso in libbre delle armature, dalla tabella del manuale. Lo scudo a parte. */
+export const ARMOR_WEIGHTS: Record<string, number> = {
+${Object.entries(pesi)
+  .map(([id, peso]) => `  ${id}: ${peso},`)
+  .join("\n")}
+};
+
+export const SHIELD_WEIGHT = ${pesoScudo};
 `,
   "utf8",
 );
