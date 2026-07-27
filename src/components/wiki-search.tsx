@@ -1,78 +1,94 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Field, inputClass } from "@/components/ui";
-import { WIKI_CATEGORIES, wikiUrl, type WikiCategory } from "@/lib/wiki";
+import { WIKI_CATEGORIES, wikiList, wikiUrl } from "@/lib/wiki";
+import { cercaWiki } from "@/lib/wiki-pages";
+
+/** Le categorie che hanno un elenco da sfogliare, in ordine di utilità al tavolo. */
+const ELENCHI = ["incantesimo", "talento", "oggetto", "mostro"] as const;
 
 /**
- * Ricerca sul wiki dnd5e.wikidot.com. Costruisce l'indirizzo e apre una scheda
- * nuova: i siti esterni rifiutano di farsi incorporare in un iframe, e in ogni
- * caso il contenuto resta là, non lo copiamo qui.
+ * Ricerca sul wiki di D&D 2024.
+ *
+ * L'elenco delle pagine del wiki è in locale (src/lib/wiki-pages.generated.ts),
+ * quindi si digita e le voci compaiono subito, senza rete e senza passare da un
+ * motore di ricerca: ogni riga è già l'indirizzo esatto della pagina. Il
+ * contenuto resta là e si apre in una scheda nuova, perché i siti esterni
+ * rifiutano di farsi incorporare e comunque non lo copiamo qui.
  */
-export function WikiSearch() {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<WikiCategory>("qualsiasi");
+export function WikiSearch({ iniziale = "" }: { iniziale?: string }) {
+  const [query, setQuery] = useState(iniziale);
 
-  const url = wikiUrl(query, category);
-  const pronto = query.trim().length > 0;
+  const voci = useMemo(() => cercaWiki(query), [query]);
+  const cercando = query.trim().length >= 2;
 
   return (
-    <form
-      target="_blank"
-      rel="noreferrer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (pronto) window.open(url, "_blank", "noopener,noreferrer");
-      }}
-      className="flex flex-wrap items-end gap-2"
-      data-print="hide"
-    >
-      <Field label="Cerca sul wiki" htmlFor="wiki-q" className="min-w-48 flex-1">
+    <div className="flex flex-col gap-3" data-print="hide">
+      <Field label="Cerca sul wiki" htmlFor="wiki-q" className="max-w-md">
         <input
           id="wiki-q"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Fireball, Goblin, Mago…"
+          placeholder="Fireball, Ira, Mago, Sacca Magica…"
+          autoComplete="off"
           className={inputClass}
         />
       </Field>
 
-      <Field label="Tipo" htmlFor="wiki-cat" className="w-40">
-        <select
-          id="wiki-cat"
-          value={category}
-          onChange={(e) => setCategory(e.target.value as WikiCategory)}
-          className={inputClass}
-        >
-          {Object.entries(WIKI_CATEGORIES).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.label}
-            </option>
+      {cercando && voci.length > 0 ? (
+        <ul className="flex flex-col">
+          {voci.map((v) => (
+            <li key={v.percorso}>
+              <a
+                href={v.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="flex min-h-12 items-center justify-between gap-3 border-b border-rule py-1.5 transition-colors duration-150 hover:text-accent"
+              >
+                <span className="min-w-0 truncate text-[1rem]">{v.titolo}</span>
+                <span className="label-caps shrink-0">{v.tipo}</span>
+              </a>
+            </li>
           ))}
-        </select>
-      </Field>
+        </ul>
+      ) : null}
 
-      <button
-        type="submit"
-        disabled={!pronto}
-        className="min-h-11 rounded-md bg-accent px-4 text-[0.9375rem] font-semibold text-on-accent transition-opacity duration-150 disabled:opacity-40"
-      >
-        Apri
-      </button>
+      {cercando && voci.length === 0 ? (
+        <p className="text-[0.9375rem] text-ink-muted">
+          Nessuna pagina con questo nome.{" "}
+          <a
+            href={wikiUrl(query, "mostro")}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-semibold underline decoration-rule-strong underline-offset-2 hover:text-accent"
+          >
+            Provalo fra i mostri
+          </a>
+          : quelli non stanno sul wiki, stanno su Open5e.
+        </p>
+      ) : null}
 
-      <p className="w-full text-[0.75rem] text-ink-faint">
-        {pronto ? (
-          <>
-            Va a <span className="break-all">{url}</span>
-          </>
-        ) : (
-          <>
-            Con un tipo scelto va alla pagina esatta del wiki; senza, a una ricerca esterna limitata a
-            quel sito, perché la ricerca interna del wiki è guasta. Classi, specie e condizioni
-            funzionano anche in italiano.
-          </>
-        )}
+      <p className="text-[0.75rem] text-ink-faint">
+        {voci.length > 0
+          ? `${voci.length} ${voci.length === 1 ? "pagina" : "pagine"} · il wiki è in inglese, classi e specie funzionano anche in italiano`
+          : "Le voci arrivano da un elenco delle pagine del wiki tenuto in locale: nessun motore di ricerca in mezzo. Mostri a parte, che stanno su Open5e."}
       </p>
-    </form>
+
+      {/* Gli elenchi completi, per quando non si sa cosa cercare. */}
+      <div className="flex flex-wrap gap-2">
+        {ELENCHI.map((cat) => (
+          <a
+            key={cat}
+            href={wikiList(cat)}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="label-caps flex min-h-11 items-center rounded-md border border-rule px-2.5 transition-colors duration-150 hover:border-accent hover:text-accent"
+          >
+            {WIKI_CATEGORIES[cat].label}
+          </a>
+        ))}
+      </div>
+    </div>
   );
 }

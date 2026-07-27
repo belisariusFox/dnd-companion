@@ -1,5 +1,5 @@
 import type { Character } from "./character.ts";
-import { abilityMod, hitDice, maxHp, spellSlots } from "./rules.ts";
+import { abilityMod, hitDice, maxHp, pactMagic, spellSlots } from "./rules.ts";
 
 /**
  * Consumo delle risorse durante il gioco: slot, usi dei privilegi, Dadi Vita,
@@ -22,6 +22,21 @@ export function spendSlot(c: Character, level: number, delta: number): Character
 
   const used = clamp((c.spellSlotsUsed[level] ?? 0) + delta, 0, max);
   return { ...c, spellSlotsUsed: { ...c.spellSlotsUsed, [level]: used } };
+}
+
+/**
+ * Spende o recupera uno slot della Magia del Patto.
+ *
+ * Sono separati dagli slot normali perché seguono un'altra regola: sono pochi,
+ * tutti dello stesso livello, e tornano con il **riposo breve** invece che col
+ * lungo. Tenerli nella stessa tabella li avrebbe fatti sparire al primo riposo
+ * sbagliato.
+ */
+export function spendPactSlot(c: Character, delta: number): Character {
+  const patto = pactMagic(c);
+  if (!patto) return c;
+
+  return { ...c, pactSlotsUsed: clamp((c.pactSlotsUsed ?? 0) + delta, 0, patto.slots) };
 }
 
 /** Usa o recupera un uso di un privilegio. I privilegi senza contatore non cambiano. */
@@ -69,6 +84,23 @@ export function restoreHitDie(c: Character, die: number): Character {
   return { ...c, hitDiceUsed: { ...c.hitDiceUsed, [die]: used - 1 } };
 }
 
+/**
+ * Inizia (o interrompe, con `null`) una concentrazione.
+ *
+ * Il campo è uno solo perché la regola è una sola: lanciare un secondo
+ * incantesimo da concentrazione fa cadere il primo. Sostituire il valore
+ * *è* la regola, non una semplificazione.
+ */
+export function setConcentration(c: Character, spell: string | null): Character {
+  const nome = spell?.trim();
+  return { ...c, concentratingOn: nome ? nome : null };
+}
+
+/** Ispirazione Eroica: la dà il DM, la spende il giocatore. */
+export function setInspiration(c: Character, value: boolean): Character {
+  return { ...c, heroicInspiration: value };
+}
+
 export type DeathSaveKind = "successi" | "fallimenti";
 
 /** Segna o cancella un tiro salvezza contro la morte. Tre per parte, non oltre. */
@@ -107,4 +139,23 @@ export function syncDeathSaves(c: Character): Character {
   if (c.hp.current <= 0) return c;
   if (c.deathSaves.successes === 0 && c.deathSaves.failures === 0) return c;
   return clearDeathSaves(c);
+}
+
+/**
+ * Invariante opposta alla precedente: a 0 PF si è privi di sensi, e chi è privo
+ * di sensi non si concentra. Vale da qualunque parte arrivi il colpo, quindi sta
+ * qui e non nel bottone dei PF.
+ */
+export function syncConcentration(c: Character): Character {
+  if (c.hp.current > 0 || !c.concentratingOn) return c;
+  return { ...c, concentratingOn: null };
+}
+
+/**
+ * Le invarianti di stato, applicate a **ogni** scrittura sulla scheda.
+ * Un solo punto d'ingresso: aggiungerne una qui la fa valere ovunque, invece di
+ * ricordarsene in dodici azioni diverse.
+ */
+export function syncCharacter(c: Character): Character {
+  return syncConcentration(syncDeathSaves(c));
 }

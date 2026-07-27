@@ -163,6 +163,17 @@ export type Character = {
   deathSaves: { successes: number; failures: number };
   conditions: string[];
   exhaustion: number;
+  /**
+   * Nome dell'incantesimo su cui si sta concentrando adesso, uno solo alla volta.
+   * Il campo `concentration` di un incantesimo dice che *richiede* concentrazione;
+   * questo dice che la si sta *tenendo*.
+   */
+  concentratingOn?: string | null;
+  /**
+   * Ispirazione Eroica (2024): ce l'hai o non ce l'hai, e si spende per ritirare
+   * un d20. Niente contatore: la regola non permette di accumularne due.
+   */
+  heroicInspiration?: boolean;
 
   baseSpeed: number;
 

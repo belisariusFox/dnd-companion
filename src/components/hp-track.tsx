@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, use, useEffect, useRef, useState } from "react";
 import { aggiornaPf } from "@/app/actions";
 
 /**
@@ -32,19 +32,43 @@ export function useHp(characterId: string, initial: number, max: number, temp = 
   return { hp, change, ratio, state };
 }
 
-/** Controllo grande, per la scheda: il gesto più frequente del tavolo. */
-export function HpTrack({
+type StatoPf = ReturnType<typeof useHp> & { max: number; temp: number };
+
+const PfContext = createContext<StatoPf | null>(null);
+
+/**
+ * Un solo stato dei PF per tutta la scheda.
+ *
+ * Il numero grande in cima e la barra fissa in basso sono due viste della stessa
+ * cosa: con due `useHp` separati, toccare −1 nella barra lasciava il numero in
+ * cima fermo fino al ritorno dal server.
+ */
+export function ProviderPf({
   characterId,
-  max,
   initial,
+  max,
   temp = 0,
+  children,
 }: {
   characterId: string;
-  max: number;
   initial: number;
+  max: number;
   temp?: number;
+  children: React.ReactNode;
 }) {
-  const { hp, change, ratio, state } = useHp(characterId, initial, max, temp);
+  const stato = useHp(characterId, initial, max, temp);
+  return <PfContext value={{ ...stato, max, temp }}>{children}</PfContext>;
+}
+
+export function usePf(): StatoPf {
+  const stato = use(PfContext);
+  if (!stato) throw new Error("Serve <ProviderPf> attorno ai controlli dei punti ferita.");
+  return stato;
+}
+
+/** Controllo grande, per la scheda: il gesto più frequente del tavolo. */
+export function HpTrack() {
+  const { hp, change, ratio, state, max, temp } = usePf();
 
   return (
     <div className="flex flex-col gap-2">

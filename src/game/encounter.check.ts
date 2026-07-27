@@ -8,6 +8,7 @@ import {
   removeCombatant,
   rewind,
   sortByInitiative,
+  turnStatus,
   type Combatant,
   type Encounter,
 } from "./encounter.ts";
@@ -121,5 +122,44 @@ assert.equal("hp" in letti[1], false, "chi ha una scheda non porta PF duplicati"
 
 // Oltre il limite si taglia.
 assert.equal(parseCombatants(Array.from({ length: 90 }, (_, i) => ({ name: `M${i}` }))).length, 60);
+
+// --- Come sta un personaggio nella fila -----------------------------------
+
+const conScheda = (name: string, initiative: number, characterId: string): Combatant => ({
+  ...c(name, initiative),
+  characterId,
+});
+
+const fila = [
+  conScheda("Goblin", 18, "g"),
+  conScheda("Bruenna", 14, "b"),
+  conScheda("Dragon", 9, "d"),
+];
+
+assert.equal(turnStatus(null, "b"), null, "senza scontro non c'è nessun turno");
+assert.equal(turnStatus(scontro(fila), "estraneo"), null, "chi non è in fila non ha un turno");
+
+// Ordine deciso, primo turno non ancora iniziato: è la finestra per l'iniziativa.
+const prima = turnStatus(scontro(fila), "b");
+assert.equal(prima?.started, false);
+assert.equal(prima?.mine, false);
+assert.equal(prima?.next, false, "senza turno corrente nessuno è «il prossimo»");
+assert.equal(prima?.current, null);
+assert.equal(prima?.initiative, 14);
+
+const inCorso = scontro(fila, 1, 3);
+assert.equal(turnStatus(inCorso, "b")?.mine, true);
+assert.equal(turnStatus(inCorso, "b")?.round, 3);
+assert.equal(turnStatus(inCorso, "d")?.next, true);
+assert.equal(turnStatus(inCorso, "g")?.next, false);
+assert.equal(turnStatus(inCorso, "g")?.current, "Bruenna", "chi gioca adesso, visto da un altro");
+
+// In fondo alla fila il prossimo è il primo: il giro riparte, non finisce.
+assert.equal(turnStatus(scontro(fila, 2), "g")?.next, true);
+
+// Da solo nello scontro non si è mai «il prossimo»: si è sempre di turno.
+const solo = [conScheda("Bruenna", 14, "b")];
+assert.equal(turnStatus(scontro(solo, 0), "b")?.next, false);
+assert.equal(turnStatus(scontro(solo, 0), "b")?.mine, true);
 
 console.log("✓ scontro ok");

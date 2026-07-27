@@ -5,8 +5,18 @@ import { currentMember } from "@/lib/data";
 import { parseToc } from "@/lib/manual-index";
 import { listManuals } from "@/lib/manuals";
 
-export default async function ManualiPage() {
-  const [member, manuali] = await Promise.all([currentMember(), listManuals()]);
+export default async function ManualiPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cerca?: string }>;
+}) {
+  // `?cerca=` arriva dai chip "cerca" della scheda: il privilegio non ha una
+  // pagina propria sul wiki, quindi si atterra qui col termine già scritto.
+  const [member, manuali, { cerca }] = await Promise.all([
+    currentMember(),
+    listManuals(),
+    searchParams,
+  ]);
   const isDm = member?.role === "dm";
 
   return (
@@ -27,8 +37,8 @@ export default async function ManualiPage() {
 
       {/* Consultazione esterna: quello che non sta nei PDF sullo scaffale. */}
       <section className="mb-8 border-t-2 border-rule-strong pt-3">
-        <h2 className="label-caps mb-3 text-ink">Wiki esterno</h2>
-        <WikiSearch />
+        <h2 className="label-caps mb-3 text-ink">Wiki D&amp;D 2024</h2>
+        <WikiSearch iniziale={cerca ?? ""} />
       </section>
 
       {manuali.length === 0 ? (

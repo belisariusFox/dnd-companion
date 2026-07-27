@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { aggiornaCondizioni } from "@/app/actions";
+import { aggiornaCondizioni, impostaIspirazione } from "@/app/actions";
 import { StepButton, useHp } from "@/components/hp-track";
 import { CONDITIONS, EXHAUSTION_MAX } from "@/game/data.ts";
 
@@ -40,6 +40,40 @@ export function HpStepper({
         +1
       </StepButton>
     </div>
+  );
+}
+
+/**
+ * Ispirazione Eroica dalla vista party: è il DM che la assegna, e la assegna
+ * mentre guarda tutto il gruppo, non aprendo una scheda.
+ */
+export function IspirazioneToggle({
+  characterId,
+  name,
+  attiva,
+}: {
+  characterId: string;
+  name: string;
+  attiva: boolean;
+}) {
+  const [inCorso, startTransition] = useTransition();
+
+  return (
+    <button
+      type="button"
+      disabled={inCorso}
+      onClick={() => startTransition(() => void impostaIspirazione(characterId, !attiva))}
+      aria-pressed={attiva}
+      aria-label={`${attiva ? "Togli" : "Assegna"} l'Ispirazione Eroica a ${name}`}
+      data-print="hide"
+      className={`label-caps min-h-11 rounded-md px-2 transition-colors duration-150 disabled:opacity-40 ${
+        attiva
+          ? "bg-accent text-on-accent"
+          : "border border-rule text-ink-faint hover:border-accent hover:text-accent"
+      }`}
+    >
+      Ispirazione
+    </button>
   );
 }
 

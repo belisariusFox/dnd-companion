@@ -6,9 +6,13 @@ import {
   deathOutcome,
   markDeathSave,
   restoreHitDie,
+  setConcentration,
+  setInspiration,
   spendHitDie,
+  syncCharacter,
   syncDeathSaves,
   spendSlot,
+  spendPactSlot,
   spendFeatureUse,
 } from "./resources.ts";
 import { maxHp, spellSlots } from "./rules.ts";
@@ -43,6 +47,29 @@ assert.deepEqual(spendSlot(chierico, 9, 1).spellSlotsUsed, {}, "9° livello: nes
 // Un non incantatore non ha slot da consumare.
 const barbaro = make({ classes: [{ classId: "barbaro", level: 5 }] });
 assert.deepEqual(spendSlot(barbaro, 1, 1).spellSlotsUsed, {});
+
+// --- Magia del Patto ------------------------------------------------------
+
+// Warlock 7: due slot, tutti di 4° livello.
+const warlock = make({
+  classes: [{ classId: "warlock", level: 7 }],
+  abilities: { for: 8, des: 14, cos: 14, int: 10, sag: 12, car: 18 },
+});
+
+assert.equal(spendPactSlot(warlock, 1).pactSlotsUsed, 1);
+assert.equal(spendPactSlot(spendPactSlot(warlock, 1), 1).pactSlotsUsed, 2);
+
+// Non oltre i due disponibili, e non sotto zero.
+let patto = warlock;
+for (let i = 0; i < 5; i++) patto = spendPactSlot(patto, 1);
+assert.equal(patto.pactSlotsUsed, 2, "due slot, non cinque");
+assert.equal(spendPactSlot(warlock, -1).pactSlotsUsed, 0);
+
+// Gli slot del patto non toccano quelli normali, e viceversa.
+assert.deepEqual(spendPactSlot(warlock, 1).spellSlotsUsed, {}, "tabelle separate");
+
+// Chi non è Warlock non ha slot del patto da spendere.
+assert.equal(spendPactSlot(chierico, 1).pactSlotsUsed, undefined);
 
 // --- Usi dei privilegi ----------------------------------------------------
 
@@ -145,5 +172,34 @@ assert.deepEqual(syncDeathSaves(segnato).deathSaves, { successes: 0, failures: 3
 // Senza segni la scheda torna identica, senza oggetti nuovi per niente.
 const sano = make({ hp: { current: 20, temp: 0 } });
 assert.equal(syncDeathSaves(sano), sano, "niente da sistemare, nessuna copia");
+
+// --- Concentrazione -------------------------------------------------------
+
+const concentrato = setConcentration(sano, "Nube Mortale");
+assert.equal(concentrato.concentratingOn, "Nube Mortale");
+
+// La regola è che il secondo incantesimo fa cadere il primo: il campo è uno solo.
+assert.equal(setConcentration(concentrato, "Vincolo Arcano").concentratingOn, "Vincolo Arcano");
+assert.equal(setConcentration(concentrato, null).concentratingOn, null);
+assert.equal(setConcentration(concentrato, "   ").concentratingOn, null, "solo spazi = niente");
+
+// A zero PF si è privi di sensi: la concentrazione cade da sola, chiunque abbia
+// tolto i punti ferita.
+assert.equal(
+  syncCharacter({ ...concentrato, hp: { current: 0, temp: 0 } }).concentratingOn,
+  null,
+  "a terra non ci si concentra",
+);
+assert.equal(syncCharacter(concentrato).concentratingOn, "Nube Mortale", "in piedi resta");
+
+// Le due invarianti convivono: curato torna in piedi e mantiene ciò che teneva.
+const rialzato = syncCharacter({ ...concentrato, deathSaves: { successes: 1, failures: 2 } });
+assert.deepEqual(rialzato.deathSaves, { successes: 0, failures: 0 });
+assert.equal(rialzato.concentratingOn, "Nube Mortale");
+
+// --- Ispirazione Eroica ---------------------------------------------------
+
+assert.equal(setInspiration(sano, true).heroicInspiration, true);
+assert.equal(setInspiration(setInspiration(sano, true), false).heroicInspiration, false);
 
 console.log("✓ risorse ok");

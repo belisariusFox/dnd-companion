@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { EliminaPersonaggio } from "@/components/character-delete";
 import { SheetForm } from "@/components/sheet-form";
 import { currentMember, getCharacter } from "@/lib/data";
 
@@ -26,6 +27,12 @@ export default async function ModificaPage({ params }: { params: Promise<{ id: s
       </header>
 
       <SheetForm id={row.id} c={row.data} />
+
+      {/* Solo al DM: la RLS lascerebbe cancellare anche al proprietario, ma una
+          scheda cancellata da un giocatore distratto è persa per tutto il tavolo. */}
+      {member?.role === "dm" ? (
+        <EliminaPersonaggio id={row.id} nome={row.data.name || row.name} />
+      ) : null}
     </main>
   );
 }

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { creaPersonaggio, esci } from "@/app/actions";
+import { RiposoParty } from "@/components/party-rest";
 import { Realtime } from "@/components/realtime";
-import { ConditionToggles, HpStepper } from "@/components/table-controls";
+import { ConditionToggles, HpStepper, IspirazioneToggle } from "@/components/table-controls";
 import { ConditionPill, sign } from "@/components/ui";
 import { classInfo } from "@/game/character.ts";
 import { activeCombatant } from "@/game/encounter.ts";
@@ -44,6 +45,8 @@ export default async function PartyPage() {
           >
             Manuali
           </Link>
+          {/* Il recupero di fine sessione su sei schede, in un colpo solo. */}
+          {isDm && characters.length > 0 ? <RiposoParty /> : null}
           <form action={esci}>
             <button
               type="submit"
@@ -112,20 +115,30 @@ export default async function PartyPage() {
                 </div>
 
                 {canEdit ? (
-                  <div className="mt-1">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <ConditionToggles
                       characterId={row.id}
                       name={c.name}
                       active={c.conditions}
                       exhaustion={c.exhaustion}
                     />
+                    <IspirazioneToggle
+                      characterId={row.id}
+                      name={c.name}
+                      attiva={c.heroicInspiration ?? false}
+                    />
+                    <Concentrazione su={c.concentratingOn} />
                   </div>
-                ) : c.conditions.length > 0 || c.exhaustion > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                ) : c.conditions.length > 0 || c.exhaustion > 0 || c.heroicInspiration || c.concentratingOn ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {c.conditions.map((cond) => (
                       <ConditionPill key={cond} name={cond} />
                     ))}
                     {c.exhaustion > 0 ? <ConditionPill name={`Esaurimento ${c.exhaustion}`} /> : null}
+                    {c.heroicInspiration ? (
+                      <span className="label-caps text-accent">ispirazione</span>
+                    ) : null}
+                    <Concentrazione su={c.concentratingOn} />
                   </div>
                 ) : null}
               </li>
@@ -150,6 +163,15 @@ export default async function PartyPage() {
       </form>
     </main>
   );
+}
+
+/**
+ * Chi sta tenendo una concentrazione, visto dal DM: è il bersaglio da colpire
+ * per far cadere l'incantesimo, quindi vale una riga anche nella lista.
+ */
+function Concentrazione({ su }: { su?: string | null }) {
+  if (!su) return null;
+  return <span className="label-caps min-w-0 truncate text-magic">concentrazione: {su}</span>;
 }
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {

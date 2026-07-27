@@ -41,13 +41,16 @@ import { applyDeathRoll, isValidD20 } from "@/game/d20.ts";
 import {
   markDeathSave,
   restoreHitDie,
+  setConcentration,
+  setInspiration,
   spendHitDie,
   spendSlot,
+  spendPactSlot,
   spendFeatureUse,
-  syncDeathSaves,
+  syncCharacter,
   type DeathSaveKind,
 } from "@/game/resources.ts";
-import { abilityMod, armorClass, maxHp } from "@/game/rules.ts";
+import { abilityMod, armorClass, initiative, longRest, maxHp, shortRest } from "@/game/rules.ts";
 import { BUCKET_MANUALI } from "@/lib/storage";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -263,6 +266,50 @@ export async function salvaModifiche(
   redirect(`/scheda/${id}`);
 }
 
+export type StatoEliminazione = { errore?: string };
+
+/**
+ * Cancella una scheda, per il DM.
+ *
+ * Non c'è storico da cui tornare (scelta scritta in supabase/schema.sql), quindi
+ * la conferma non è un `confirm()` che si tocca per sbaglio: va scritto il nome
+ * del personaggio. Il confronto lo fa il server, altrimenti sarebbe una
+ * formalità aggirabile dal browser.
+ *
+ * La RLS lascia cancellare anche al proprietario; l'interfaccia lo offre solo al
+ * DM, perché una scheda cancellata da un giocatore distratto è persa per tutti.
+ */
+export async function eliminaPersonaggio(
+  id: string,
+  _prev: StatoEliminazione,
+  formData: FormData,
+): Promise<StatoEliminazione> {
+  const supabase = await supabaseServer();
+
+  const { data: row, error: readError } = await supabase
+    .from("characters")
+    .select("name, data")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { errore: `Lettura fallita: ${readError.message}` };
+  if (!row) redirect("/");
+
+  const atteso = (row.data as Character | null)?.name?.trim() || row.name.trim();
+  const scritto = text(formData, "conferma");
+  if (scritto.toLowerCase() !== atteso.toLowerCase()) {
+    return { errore: `Per cancellare scrivi esattamente «${atteso}».` };
+  }
+
+  // `select` per accorgersi del rifiuto della RLS: un delete bloccato tocca zero
+  // righe senza dare errore, e diremmo "cancellato" senza aver cancellato.
+  const { data, error } = await supabase.from("characters").delete().eq("id", id).select("id");
+  if (error) return { errore: `Eliminazione fallita: ${error.message}` };
+  if (!data?.length) return { errore: "Solo il DM o il proprietario possono eliminare la scheda." };
+
+  revalidatePath("/");
+  redirect("/");
+}
+
 /** Campi a elenco: una voce per riga, più veloce da compilare al telefono di N input. */
 function splitLines(fd: FormData, name: string): string[] {
   return String(fd.get(name) ?? "")
@@ -431,11 +478,11 @@ async function mutateCharacter(id: string, fn: (c: Character) => Character) {
     .single();
   if (readError) throw new Error(`Lettura scheda fallita: ${readError.message}`);
 
-  // `syncDeathSaves` tiene l'invariante per ogni modifica: sopra zero PF i tiri
-  // contro la morte non restano appesi, da qualunque parte arrivi la cura.
+  // `syncCharacter` tiene le invarianti a ogni modifica: sopra zero PF i tiri
+  // contro la morte non restano appesi, sotto zero cade la concentrazione.
   const { error } = await supabase
     .from("characters")
-    .update({ data: syncDeathSaves(fn(row.data as Character)) })
+    .update({ data: syncCharacter(fn(row.data as Character)) })
     .eq("id", id);
   if (error) throw new Error(`Aggiornamento fallito: ${error.message}`);
 
@@ -468,6 +515,97 @@ export async function aggiornaPf(id: string, current: number, temp = 0) {
 /** Spende o recupera uno slot incantesimo. */
 export async function usaSlot(id: string, level: number, delta: number) {
   await mutateCharacter(id, (c) => spendSlot(c, level, delta));
+}
+
+/** Spende o recupera uno slot della Magia del Patto, separato dagli slot normali. */
+export async function usaSlotPatto(id: string, delta: number) {
+  await mutateCharacter(id, (c) => spendPactSlot(c, delta));
+}
+
+/**
+ * Riposo breve: tornano gli slot del patto e le capacità che si recuperano
+ * così. I PF no: quelli si riprendono spendendo Dadi Vita, uno alla volta.
+ */
+export async function riposoBreve(id: string) {
+  await mutateCharacter(id, shortRest);
+}
+
+/** Riposo lungo: PF pieni, slot, metà dei Dadi Vita, un livello di esaurimento in meno. */
+export async function riposoLungo(id: string) {
+  await mutateCharacter(id, longRest);
+}
+
+/**
+ * Riposo lungo per tutto il party, riservato al DM dalla RLS.
+ *
+ * A fine sessione sono sei schede da rimettere a posto: farlo una per una era
+ * il momento peggiore dell'app. Le scritture sono una per personaggio perché
+ * ogni scheda è un jsonb a sé; con sei personaggi non vale un'ottimizzazione.
+ */
+export async function riposoLungoParty() {
+  const supabase = await supabaseServer();
+
+  const { data: rows, error: readError } = await supabase
+    .from("characters")
+    .select("id, data")
+    .eq("kind", "pg");
+  if (readError) throw new Error(`Lettura party fallita: ${readError.message}`);
+
+  for (const row of rows ?? []) {
+    const { error } = await supabase
+      .from("characters")
+      .update({ data: longRest(row.data as Character) })
+      .eq("id", row.id);
+    if (error) throw new Error(`Riposo fallito su una scheda: ${error.message}`);
+  }
+
+  revalidatePath("/");
+}
+
+/**
+ * Inizia o interrompe una concentrazione. Il nome arriva dalla scheda, non da
+ * un elenco chiuso: si può concentrarsi anche su qualcosa che non è un
+ * incantesimo della lista.
+ */
+export async function impostaConcentrazione(id: string, spell: string | null) {
+  await mutateCharacter(id, (c) => setConcentration(c, spell));
+}
+
+/** Ispirazione Eroica: la dà il DM, la spende il giocatore. */
+export async function impostaIspirazione(id: string, value: boolean) {
+  await mutateCharacter(id, (c) => setInspiration(c, value));
+}
+
+/**
+ * Iniziativa dichiarata dal giocatore dalla propria scheda.
+ *
+ * Arriva il numero uscito sul dado, non il totale: il bonus lo somma il server
+ * leggendo la scheda, così vale l'iniziativa vera anche se chi tira ha
+ * dimenticato l'esaurimento. La scrittura passa da `set_own_initiative`, perché
+ * la tabella degli scontri è chiusa a chiunque non sia il DM.
+ */
+export async function dichiaraIniziativa(characterId: string, natural: number) {
+  if (!isValidD20(natural)) return { errore: "Un d20 dà un numero da 1 a 20." };
+
+  const supabase = await supabaseServer();
+  const { data: row, error: readError } = await supabase
+    .from("characters")
+    .select("data")
+    .eq("id", characterId)
+    .single();
+  if (readError) return { errore: `Lettura scheda fallita: ${readError.message}` };
+
+  const totale = natural + initiative(row.data as Character).value;
+  const { error } = await supabase.rpc("set_own_initiative", {
+    p_character_id: characterId,
+    p_value: totale,
+  });
+  if (error) return { errore: error.message };
+
+  revalidatePath(`/scheda/${characterId}`);
+  revalidatePath("/combattimento");
+  revalidatePath("/");
+  return { totale };
 }
 
 /** Consuma o restituisce un uso di un privilegio. */

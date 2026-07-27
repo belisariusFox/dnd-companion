@@ -30,10 +30,12 @@ I calcoli non stanno nei componenti: la UI legge `src/game/rules.ts` e non rical
 
 ## Avvio
 
-Serve **Node 20 o più** (Next 16 non gira su Node 18):
+Serve **Node 22.18 o più**: gli script del progetto (`pnpm check`, `pnpm wiki:index`) sono
+`.ts` che Node esegue senza compilarli, e le versioni più vecchie non lo sanno fare — rispondono
+`node: bad option`, che non spiega niente. La versione è in `.nvmrc`:
 
 ```bash
-nvm use 22
+nvm use
 ```
 
 ### 1. Progetto Supabase
@@ -79,8 +81,11 @@ pnpm dev
 | `pnpm build` | Build di produzione, con typecheck |
 | `pnpm check` | Verifica dei calcoli delle regole |
 | `pnpm lint` | ESLint |
+| `pnpm wiki:index` | Rigenera l'elenco delle pagine del wiki 2024 |
 
-`pnpm check` gira i calcoli senza browser né framework di test: CA con limite di Destrezza, Difesa senza Armatura, PF multiclasse, slot dei mezzi lanciatori, maestria, esaurimento, riposo lungo. In coda verifica anche il lettore dell'indice dei manuali (rientri, pagine, ricerca senza accenti).
+`pnpm check` gira i calcoli senza browser né framework di test: CA con limite di Destrezza, Difesa senza Armatura, PF multiclasse, slot dei mezzi lanciatori, maestria, esaurimento, riposo lungo, concentrazione. In coda verifica anche il giro dei turni, il lettore dell'indice dei manuali (rientri, pagine, ricerca senza accenti) e i collegamenti al wiki.
+
+`pnpm wiki:index` va lanciato quando il wiki aggiunge pagine, cioè qualche volta l'anno. Prende **nomi e indirizzi** delle pagine dall'elenco che il wiki pubblica di sé, non il testo: serve a sapere che "Fireball" sta in `/spell:fireball`, e il contenuto resta là.
 
 ## Manuali in PDF
 
