@@ -9,6 +9,7 @@ import {
   spendHitDie,
   syncDeathSaves,
   spendSlot,
+  spendPactSlot,
   spendFeatureUse,
 } from "./resources.ts";
 import { maxHp, spellSlots } from "./rules.ts";
@@ -43,6 +44,29 @@ assert.deepEqual(spendSlot(chierico, 9, 1).spellSlotsUsed, {}, "9° livello: nes
 // Un non incantatore non ha slot da consumare.
 const barbaro = make({ classes: [{ classId: "barbaro", level: 5 }] });
 assert.deepEqual(spendSlot(barbaro, 1, 1).spellSlotsUsed, {});
+
+// --- Magia del Patto ------------------------------------------------------
+
+// Warlock 7: due slot, tutti di 4° livello.
+const warlock = make({
+  classes: [{ classId: "warlock", level: 7 }],
+  abilities: { for: 8, des: 14, cos: 14, int: 10, sag: 12, car: 18 },
+});
+
+assert.equal(spendPactSlot(warlock, 1).pactSlotsUsed, 1);
+assert.equal(spendPactSlot(spendPactSlot(warlock, 1), 1).pactSlotsUsed, 2);
+
+// Non oltre i due disponibili, e non sotto zero.
+let patto = warlock;
+for (let i = 0; i < 5; i++) patto = spendPactSlot(patto, 1);
+assert.equal(patto.pactSlotsUsed, 2, "due slot, non cinque");
+assert.equal(spendPactSlot(warlock, -1).pactSlotsUsed, 0);
+
+// Gli slot del patto non toccano quelli normali, e viceversa.
+assert.deepEqual(spendPactSlot(warlock, 1).spellSlotsUsed, {}, "tabelle separate");
+
+// Chi non è Warlock non ha slot del patto da spendere.
+assert.equal(spendPactSlot(chierico, 1).pactSlotsUsed, undefined);
 
 // --- Usi dei privilegi ----------------------------------------------------
 

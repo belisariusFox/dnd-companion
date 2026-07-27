@@ -17,6 +17,7 @@ import {
   passivePerception,
   proficiencyBonus,
   saveBonus,
+  shortRest,
   skillBonus,
   spellAttackBonus,
   spellSaveDC,
@@ -199,6 +200,25 @@ const warlock = make({ classes: [{ classId: "warlock", level: 7 }] });
 assert.deepEqual(pactMagic(warlock), { slots: 2, level: 4 });
 assert.equal(pactMagic(guerriero5), null);
 
+// La progressione «patto» vale anche per una classe fuori manuale: il form la
+// offre, quindi cercare il nome "warlock" la lascerebbe senza slot.
+const pattoHomebrew = make({
+  classes: [
+    {
+      classId: "fuori-manuale",
+      level: 3,
+      custom: {
+        label: "Occultista di casa",
+        hitDie: 8,
+        saves: ["sag", "car"],
+        caster: "pact",
+        spellcastingAbility: "car",
+      },
+    },
+  ],
+});
+assert.deepEqual(pactMagic(pattoHomebrew), { slots: 2, level: 2 }, "livello 3: 2 slot di 2°");
+
 // CD e attacco con incantesimi
 const mago5 = make({
   classes: [{ classId: "mago", level: 5 }],
@@ -253,5 +273,39 @@ assert.equal(riposato.hp.temp, 0);
 assert.equal(riposato.hitDiceUsed[10], 3, "5 usati − 2 recuperati (metà di 5)");
 assert.deepEqual(riposato.spellSlotsUsed, {});
 assert.equal(riposato.exhaustion, 1);
+
+// --- Riposo breve: la regola che distingue il Warlock ---------------------
+
+const warlockStanco = make({
+  classes: [{ classId: "warlock", level: 7 }],
+  abilities: { for: 8, des: 14, cos: 14, int: 10, sag: 12, car: 18 },
+  hp: { current: 12, temp: 0 },
+  spellSlotsUsed: { 1: 2 },
+  pactSlotsUsed: 2,
+  hitDiceUsed: { 8: 3 },
+  features: [
+    { id: "b", name: "Da riposo breve", uses: { max: 2, used: 2, recharge: "breve" } },
+    { id: "l", name: "Da riposo lungo", uses: { max: 1, used: 1, recharge: "lungo" } },
+    { id: "n", name: "Una volta sola", uses: { max: 1, used: 1, recharge: "nessuno" } },
+  ],
+});
+
+const breve = shortRest(warlockStanco);
+assert.equal(breve.pactSlotsUsed, 0, "gli slot del patto tornano col riposo breve");
+assert.equal(breve.features[0].uses?.used, 0, "capacità da riposo breve recuperate");
+assert.equal(breve.features[1].uses?.used, 1, "quelle da riposo lungo restano spese");
+assert.equal(breve.features[2].uses?.used, 1, "quelle senza recupero non tornano mai");
+
+// Il riposo breve non regala niente d'altro: i PF si recuperano spendendo Dadi
+// Vita, uno alla volta, e gli slot normali aspettano il riposo lungo.
+assert.equal(breve.hp.current, 12, "i PF non salgono da soli");
+assert.deepEqual(breve.spellSlotsUsed, { 1: 2 }, "gli slot normali non tornano");
+assert.deepEqual(breve.hitDiceUsed, { 8: 3 }, "i Dadi Vita non tornano");
+
+// Il riposo lungo invece rimette a posto anche il patto e le capacità da lungo.
+const lungo = longRest(warlockStanco);
+assert.equal(lungo.pactSlotsUsed, 0);
+assert.equal(lungo.features[1].uses?.used, 0);
+assert.equal(lungo.features[2].uses?.used, 1, "«nessuno» non torna nemmeno col lungo");
 
 console.log("✓ regole ok");

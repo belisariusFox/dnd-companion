@@ -15,6 +15,7 @@ import { PrintButton } from "@/components/print-button";
 import {
   DeathSaves,
   HitDieRow,
+  RestButtons,
   SlotDots,
   UsesCounter,
 } from "@/components/sheet-resources";
@@ -32,6 +33,7 @@ import {
   initiative,
   maxHp,
   passivePerception,
+  pactMagic,
   proficiencyBonus,
   saveBonus,
   skillBonus,
@@ -76,6 +78,7 @@ export function CharacterSheet({
   const hpMax = maxHp(c);
   const slots = spellSlots(c);
   const dice = hitDice(c);
+  const patto = pactMagic(c);
   const pesoTracciato = c.inventory.some((it) => (it.weight ?? 0) > 0);
   const classLine = c.classes
     .map((cl) => `${classInfo(cl).label} ${cl.level}${cl.subclass ? ` · ${cl.subclass}` : ""}`)
@@ -143,6 +146,8 @@ export function CharacterSheet({
               />
               <DerivedStat label="Perc. passiva" d={passivePerception(c)} format={String} />
             </div>
+
+            {canEdit ? <RestButtons characterId={id} /> : null}
           </Section>
 
           {/* I dadi li tira il tavolo: qui si dichiara il numero e si leggono le
@@ -265,7 +270,10 @@ export function CharacterSheet({
             </Section>
           ) : null}
 
-          {slots.some((n) => n > 0) ? (
+          {/* Un Warlock puro non ha slot nella tabella normale: senza il patto
+              qui, la sezione non compariva affatto e la sua risorsa principale
+              era invisibile. */}
+          {slots.some((n) => n > 0) || patto ? (
             <Section
               title="Incantesimi"
               aside={`CD ${spellSaveDC(c).value} · attacco ${sign(spellAttackBonus(c).value)}`}
@@ -284,7 +292,33 @@ export function CharacterSheet({
                     <SlotGroup key={i} level={i + 1} total={n} used={c.spellSlotsUsed[i + 1] ?? 0} />
                   ),
                 )}
+
+                {patto ? (
+                  canEdit ? (
+                    <SlotDots
+                      patto
+                      characterId={id}
+                      level={patto.level}
+                      total={patto.slots}
+                      used={c.pactSlotsUsed ?? 0}
+                    />
+                  ) : (
+                    <SlotGroup
+                      etichetta={`Patto ${patto.level}°`}
+                      level={patto.level}
+                      total={patto.slots}
+                      used={c.pactSlotsUsed ?? 0}
+                    />
+                  )
+                ) : null}
               </div>
+
+              {patto ? (
+                <p className="mb-3 text-[0.75rem] text-ink-faint">
+                  Gli slot del patto sono tutti di {patto.level}° livello e tornano con il riposo
+                  breve, non col lungo.
+                </p>
+              ) : null}
               {c.spells.map((s) => (
                 <div key={s.id}>
                   <Row
@@ -397,10 +431,20 @@ function Trait({ label, value }: { label: string; value?: string }) {
 }
 
 /** Slot fino a 6 a pallini, oltre in cifre: contare nove pallini è più lento che leggere "7/9". */
-function SlotGroup({ level, total, used }: { level: number; total: number; used: number }) {
+function SlotGroup({
+  level,
+  total,
+  used,
+  etichetta,
+}: {
+  level: number;
+  total: number;
+  used: number;
+  etichetta?: string;
+}) {
   return (
     <div className="flex items-center gap-2">
-      <span className="label-caps">{level}°</span>
+      <span className="label-caps">{etichetta ?? `${level}°`}</span>
       {total <= 6 ? (
         <span className="flex gap-1">
           {Array.from({ length: total }, (_, i) => (

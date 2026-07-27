@@ -268,9 +268,14 @@ export function spellSlots(c: Character): number[] {
 
 /** Magia del Patto, separata dagli slot normali. */
 export function pactMagic(c: Character): { slots: number; level: number } | null {
-  const warlock = c.classes.find((cl) => cl.classId === "warlock");
-  if (!warlock) return null;
-  const [slots, level] = PACT_MAGIC[Math.min(warlock.level, 20) - 1];
+  // Non `classId === "warlock"`: la progressione «patto» si può scegliere anche
+  // per una classe fuori manuale, e cercare il nome la lascerebbe senza slot.
+  const livelli = c.classes
+    .filter((cl) => classInfo(cl).caster === "pact")
+    .reduce((sum, cl) => sum + cl.level, 0);
+
+  if (livelli === 0) return null;
+  const [slots, level] = PACT_MAGIC[Math.min(livelli, 20) - 1];
   return { slots, level };
 }
 

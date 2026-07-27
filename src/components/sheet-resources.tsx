@@ -3,10 +3,13 @@
 import { useTransition } from "react";
 import {
   recuperaDadoVita,
+  riposoBreve,
+  riposoLungo,
   segnaTiroMorte,
   spendiDadoVita,
   usaPrivilegio,
   usaSlot,
+  usaSlotPatto,
 } from "@/app/actions";
 import type { Feature } from "@/game/character.ts";
 import type { DeathOutcome } from "@/game/resources.ts";
@@ -30,23 +33,32 @@ export function SlotDots({
   level,
   total,
   used,
+  patto = false,
 }: {
   characterId: string;
   level: number;
   total: number;
   used: number;
+  /** Magia del Patto: stessi pallini, altra tabella e altro riposo. */
+  patto?: boolean;
 }) {
   const [inCorso, azione] = useAzione();
   const disponibili = total - used;
 
+  // Un solo interruttore fra le due tabelle: il resto del componente è identico.
+  const spendi = (delta: number) =>
+    patto ? usaSlotPatto(characterId, delta) : usaSlot(characterId, level, delta);
+  const etichetta = patto ? `Patto ${level}°` : `${level}°`;
+  const descrizione = patto ? `del patto (${level}° livello)` : `di ${level}° livello`;
+
   if (total > 6) {
     return (
       <div className="flex items-center gap-1.5">
-        <span className="label-caps">{level}°</span>
+        <span className="label-caps">{etichetta}</span>
         <MiniButton
           disabled={inCorso || disponibili === 0}
-          onClick={() => azione(() => usaSlot(characterId, level, 1))}
-          label={`Spendi uno slot di ${level}° livello`}
+          onClick={() => azione(() => spendi(1))}
+          label={`Spendi uno slot ${descrizione}`}
         >
           −
         </MiniButton>
@@ -55,8 +67,8 @@ export function SlotDots({
         </span>
         <MiniButton
           disabled={inCorso || used === 0}
-          onClick={() => azione(() => usaSlot(characterId, level, -1))}
-          label={`Recupera uno slot di ${level}° livello`}
+          onClick={() => azione(() => spendi(-1))}
+          label={`Recupera uno slot ${descrizione}`}
         >
           +
         </MiniButton>
@@ -66,7 +78,7 @@ export function SlotDots({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="label-caps">{level}°</span>
+      <span className="label-caps">{etichetta}</span>
       <span className="flex gap-1">
         {Array.from({ length: total }, (_, i) => {
           const pieno = i < disponibili;
@@ -75,11 +87,9 @@ export function SlotDots({
               key={i}
               type="button"
               disabled={inCorso}
-              onClick={() => azione(() => usaSlot(characterId, level, pieno ? 1 : -1))}
+              onClick={() => azione(() => spendi(pieno ? 1 : -1))}
               aria-label={
-                pieno
-                  ? `Spendi uno slot di ${level}° livello`
-                  : `Recupera uno slot di ${level}° livello`
+                pieno ? `Spendi uno slot ${descrizione}` : `Recupera uno slot ${descrizione}`
               }
               className={`size-6 rounded-full border transition-colors duration-150 disabled:opacity-50 ${
                 pieno ? "border-magic bg-magic" : "border-rule-strong hover:border-magic"
@@ -239,6 +249,47 @@ export function DeathSaves({
           : outcome === "stabile"
             ? "Tre successi: stabile, incosciente ma non in pericolo."
             : "A terra. Un tiro all'inizio di ogni suo turno."}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Riposi. Fino a ieri il recupero di fine sessione si faceva campo per campo
+ * dal form di modifica, per sei schede: era il momento peggiore dell'app.
+ *
+ * Il breve non chiede conferma perché aggiunge soltanto. Il lungo sì: rimette
+ * tutto a posto, e farlo per sbaglio a metà combattimento cancella lo stato
+ * della scena senza modo di tornare indietro.
+ */
+export function RestButtons({ characterId }: { characterId: string }) {
+  const [inCorso, azione] = useAzione();
+
+  return (
+    <div className="mt-4 flex flex-wrap gap-2 border-t border-rule pt-3" data-print="hide">
+      <button
+        type="button"
+        disabled={inCorso}
+        onClick={() => azione(() => riposoBreve(characterId))}
+        className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-40"
+      >
+        Riposo breve
+      </button>
+      <button
+        type="button"
+        disabled={inCorso}
+        onClick={() => {
+          if (confirm("Riposo lungo: PF pieni, slot e capacità ripristinati, un livello di esaurimento in meno. Procedo?")) {
+            azione(() => riposoLungo(characterId));
+          }
+        }}
+        className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-heal hover:text-heal disabled:opacity-40"
+      >
+        Riposo lungo
+      </button>
+      <p className="w-full text-[0.75rem] text-ink-faint">
+        Il breve ridà gli slot del patto e le capacità che si recuperano così. I PF no: quelli si
+        riprendono spendendo Dadi Vita.
       </p>
     </div>
   );

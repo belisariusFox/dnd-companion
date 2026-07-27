@@ -1,5 +1,5 @@
 import type { Character } from "./character.ts";
-import { abilityMod, hitDice, maxHp, spellSlots } from "./rules.ts";
+import { abilityMod, hitDice, maxHp, pactMagic, spellSlots } from "./rules.ts";
 
 /**
  * Consumo delle risorse durante il gioco: slot, usi dei privilegi, Dadi Vita,
@@ -22,6 +22,21 @@ export function spendSlot(c: Character, level: number, delta: number): Character
 
   const used = clamp((c.spellSlotsUsed[level] ?? 0) + delta, 0, max);
   return { ...c, spellSlotsUsed: { ...c.spellSlotsUsed, [level]: used } };
+}
+
+/**
+ * Spende o recupera uno slot della Magia del Patto.
+ *
+ * Sono separati dagli slot normali perché seguono un'altra regola: sono pochi,
+ * tutti dello stesso livello, e tornano con il **riposo breve** invece che col
+ * lungo. Tenerli nella stessa tabella li avrebbe fatti sparire al primo riposo
+ * sbagliato.
+ */
+export function spendPactSlot(c: Character, delta: number): Character {
+  const patto = pactMagic(c);
+  if (!patto) return c;
+
+  return { ...c, pactSlotsUsed: clamp((c.pactSlotsUsed ?? 0) + delta, 0, patto.slots) };
 }
 
 /** Usa o recupera un uso di un privilegio. I privilegi senza contatore non cambiano. */

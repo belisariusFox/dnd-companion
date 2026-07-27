@@ -43,11 +43,12 @@ import {
   restoreHitDie,
   spendHitDie,
   spendSlot,
+  spendPactSlot,
   spendFeatureUse,
   syncDeathSaves,
   type DeathSaveKind,
 } from "@/game/resources.ts";
-import { abilityMod, armorClass, maxHp } from "@/game/rules.ts";
+import { abilityMod, armorClass, longRest, maxHp, shortRest } from "@/game/rules.ts";
 import { BUCKET_MANUALI } from "@/lib/storage";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -468,6 +469,51 @@ export async function aggiornaPf(id: string, current: number, temp = 0) {
 /** Spende o recupera uno slot incantesimo. */
 export async function usaSlot(id: string, level: number, delta: number) {
   await mutateCharacter(id, (c) => spendSlot(c, level, delta));
+}
+
+/** Spende o recupera uno slot della Magia del Patto, separato dagli slot normali. */
+export async function usaSlotPatto(id: string, delta: number) {
+  await mutateCharacter(id, (c) => spendPactSlot(c, delta));
+}
+
+/**
+ * Riposo breve: tornano gli slot del patto e le capacità che si recuperano
+ * così. I PF no: quelli si riprendono spendendo Dadi Vita, uno alla volta.
+ */
+export async function riposoBreve(id: string) {
+  await mutateCharacter(id, shortRest);
+}
+
+/** Riposo lungo: PF pieni, slot, metà dei Dadi Vita, un livello di esaurimento in meno. */
+export async function riposoLungo(id: string) {
+  await mutateCharacter(id, longRest);
+}
+
+/**
+ * Riposo lungo per tutto il party, riservato al DM dalla RLS.
+ *
+ * A fine sessione sono sei schede da rimettere a posto: farlo una per una era
+ * il momento peggiore dell'app. Le scritture sono una per personaggio perché
+ * ogni scheda è un jsonb a sé; con sei personaggi non vale un'ottimizzazione.
+ */
+export async function riposoLungoParty() {
+  const supabase = await supabaseServer();
+
+  const { data: rows, error: readError } = await supabase
+    .from("characters")
+    .select("id, data")
+    .eq("kind", "pg");
+  if (readError) throw new Error(`Lettura party fallita: ${readError.message}`);
+
+  for (const row of rows ?? []) {
+    const { error } = await supabase
+      .from("characters")
+      .update({ data: longRest(row.data as Character) })
+      .eq("id", row.id);
+    if (error) throw new Error(`Riposo fallito su una scheda: ${error.message}`);
+  }
+
+  revalidatePath("/");
 }
 
 /** Consuma o restituisce un uso di un privilegio. */

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { creaPersonaggio, esci } from "@/app/actions";
+import { RiposoParty } from "@/components/party-rest";
 import { Realtime } from "@/components/realtime";
 import { ConditionToggles, HpStepper } from "@/components/table-controls";
 import { ConditionPill, sign } from "@/components/ui";
@@ -44,6 +45,8 @@ export default async function PartyPage() {
           >
             Manuali
           </Link>
+          {/* Il recupero di fine sessione su sei schede, in un colpo solo. */}
+          {isDm && characters.length > 0 ? <RiposoParty /> : null}
           <form action={esci}>
             <button
               type="submit"
