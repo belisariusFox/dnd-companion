@@ -97,3 +97,58 @@ export function backgroundGrants(c: Character): BackgroundGrants | null {
 export function fromBackground(c: Character, skill: SkillId): boolean {
   return backgroundGrants(c)?.skills.includes(skill) ?? false;
 }
+
+export type OriginBoosts = Partial<Record<Ability, number>>;
+
+/**
+ * Controlla la distribuzione dei punti dell'origine secondo la regola 2024:
+ * tre punti in tutto, o **+2 e +1** su due caratteristiche diverse, o **+1 a
+ * tutte tre**, e solo fra le tre che il background elenca.
+ *
+ * Restituisce la frase da mostrare, oppure `null` se va bene. Una funzione che
+ * spiega invece di dire solo sì o no: al tavolo serve sapere *cosa* manca.
+ */
+export function originBoostsError(c: Character, boosts: OriginBoosts): string | null {
+  const valori = Object.entries(boosts).filter(([, n]) => n && n > 0);
+  if (valori.length === 0) return null; // Non compilato: legittimo, non è un errore.
+
+  const grants = backgroundGrants(c);
+  if (!grants) return "Scegli prima un background: i punti dell'origine vengono da lì.";
+
+  for (const [a] of valori) {
+    if (!grants.abilities.includes(a as Ability)) {
+      return `${grants.label} non permette punti su questa caratteristica: solo ${grants.abilities
+        .map((x) => x.toUpperCase())
+        .join(", ")}.`;
+    }
+  }
+
+  const totale = valori.reduce((n, [, v]) => n + (v ?? 0), 0);
+  if (totale !== 3) return `I punti dell'origine sono 3 in tutto, ne hai distribuiti ${totale}.`;
+
+  const distribuzione = valori
+    .map(([, v]) => v ?? 0)
+    .sort((a, b) => b - a)
+    .join("+");
+
+  // Le due sole forme ammesse. Un "+3" secco o un "+2 e +1" sulla stessa
+  // caratteristica non esistono nelle regole.
+  if (distribuzione !== "2+1" && distribuzione !== "1+1+1") {
+    return "Le forme ammesse sono +2 e +1 su due caratteristiche, oppure +1 su tutte tre.";
+  }
+
+  return null;
+}
+
+/** Tiene solo i punti validi, per quando arrivano dal database o da un form. */
+export function cleanOriginBoosts(c: Character, boosts: OriginBoosts): OriginBoosts {
+  const grants = backgroundGrants(c);
+  if (!grants) return {};
+
+  const out: OriginBoosts = {};
+  for (const a of grants.abilities) {
+    const n = boosts[a];
+    if (n === 1 || n === 2) out[a] = n;
+  }
+  return out;
+}

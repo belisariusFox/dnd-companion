@@ -51,7 +51,8 @@ import {
   syncCharacter,
   type DeathSaveKind,
 } from "@/game/resources.ts";
-import { abilityMod, armorClass, initiative, longRest, maxHp, shortRest } from "@/game/rules.ts";
+import { abilityMod, abilityScore, armorClass, initiative, longRest, maxHp, shortRest } from "@/game/rules.ts";
+import { originBoostsError } from "@/game/manual.ts";
 import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
 import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
@@ -197,6 +198,14 @@ export async function salvaModifiche(
       .filter(([, p]) => p > 0),
   ) as Character["skills"];
 
+  // I tre punti dell'origine: solo caratteristiche vere e valori 0-2. La regola
+  // (quanti e su quali) la controlla `originBoostsError` sulla scheda finita.
+  const originBoosts = Object.fromEntries(
+    ABILITIES.map((a) => [a, clamp(num(formData, `origine.${a}`, 0), 0, 2)] as const).filter(
+      ([, v]) => v > 0,
+    ),
+  ) as Character["originBoosts"];
+
   const armorRaw = text(formData, "armatura");
   const armor = armorRaw in ARMORS ? (armorRaw as Character["armor"]) : null;
 
@@ -220,6 +229,7 @@ export async function salvaModifiche(
     xp: Math.max(0, num(formData, "px", 0)),
     classes,
     abilities,
+    originBoosts,
     saves,
     skills,
     armor,
@@ -261,6 +271,11 @@ export async function salvaModifiche(
     allies: text(formData, "alleati") || undefined,
     notes: text(formData, "note") || undefined,
   };
+
+  // La regola dei punti dell'origine si controlla sulla scheda come sarà
+  // salvata: dipende dal background scelto in questo stesso salvataggio.
+  const erroreOrigine = originBoostsError(next, next.originBoosts ?? {});
+  if (erroreOrigine) return { errore: erroreOrigine };
 
   const { error } = await supabase
     .from("characters")
@@ -378,7 +393,7 @@ export async function avviaScontro(formData: FormData) {
 
   const combatants: Combatant[] = (rows ?? []).map((row) => {
     const c = hydrateCharacter(row.data, row.id, row.name);
-    const dex = abilityMod(c.abilities.des);
+    const dex = abilityMod(abilityScore(c, "des"));
     return {
       id: crypto.randomUUID(),
       name: c.name || row.name,

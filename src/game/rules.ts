@@ -38,6 +38,18 @@ export function abilityMod(score: number): number {
   return Math.floor((score - 10) / 2);
 }
 
+/**
+ * Punteggio di caratteristica come conta al tavolo: base più i punti
+ * dell'origine.
+ *
+ * `c.abilities` tiene il punteggio **base**. Ogni calcolo passa da qui e non
+ * legge più `c.abilities` direttamente: era l'unico modo di aggiungere i punti
+ * del background senza dimenticarsene in una delle dodici formule che li usano.
+ */
+export function abilityScore(c: Character, a: Ability): number {
+  return c.abilities[a] + (c.originBoosts?.[a] ?? 0);
+}
+
 export function totalLevel(c: Character): number {
   return c.classes.reduce((sum, cl) => sum + cl.level, 0);
 }
@@ -79,7 +91,7 @@ export function acAbilities(c: Character): {
 
 export function armorClass(c: Character): Derived {
   const { primary, extra, extraNoShield } = acAbilities(c);
-  const primaryMod = abilityMod(c.abilities[primary]);
+  const primaryMod = abilityMod(abilityScore(c, primary));
   const nome = primary.toUpperCase();
   const parts: string[] = [];
   let base: number;
@@ -100,7 +112,7 @@ export function armorClass(c: Character): Derived {
 
     // La Difesa senza Armatura del Monaco decade con lo scudo, quella del Barbaro no.
     if (extra && !(extraNoShield && c.shield)) {
-      const extraMod = abilityMod(c.abilities[extra]);
+      const extraMod = abilityMod(abilityScore(c, extra));
       base += extraMod;
       parts.push(`${sign(extraMod)} ${extra.toUpperCase()}`);
     }
@@ -119,7 +131,7 @@ export function armorClass(c: Character): Derived {
 }
 
 export function initiative(c: Character): Derived {
-  const dex = abilityMod(c.abilities.des);
+  const dex = abilityMod(abilityScore(c, "des"));
   const pen = exhaustionPenalty(c);
   const parts = [`${sign(dex)} DES`];
   if (pen) parts.push(`−${pen} esaurimento`);
@@ -127,7 +139,7 @@ export function initiative(c: Character): Derived {
 }
 
 export function saveBonus(c: Character, ability: Ability): Derived {
-  const mod = abilityMod(c.abilities[ability]);
+  const mod = abilityMod(abilityScore(c, ability));
   const prof = c.saves[ability] ?? 0;
   const pb = proficiencyBonus(c) * prof;
   const pen = exhaustionPenalty(c);
@@ -139,7 +151,7 @@ export function saveBonus(c: Character, ability: Ability): Derived {
 
 export function skillBonus(c: Character, skill: SkillId): Derived {
   const ability = SKILLS[skill].ability;
-  const mod = abilityMod(c.abilities[ability]);
+  const mod = abilityMod(abilityScore(c, ability));
   const prof = c.skills[skill] ?? 0;
   const pb = proficiencyBonus(c) * prof;
   const pen = exhaustionPenalty(c);
@@ -171,7 +183,7 @@ export function spellcastingAbility(c: Character): Ability | null {
 export function spellSaveDC(c: Character): Derived {
   const ability = spellcastingAbility(c);
   if (!ability) return derive(c, "cdIncantesimi", 0, ["nessun incantatore"]);
-  const mod = abilityMod(c.abilities[ability]);
+  const mod = abilityMod(abilityScore(c, ability));
   const pb = proficiencyBonus(c);
   return derive(c, "cdIncantesimi", 8 + pb + mod, [
     "8 base",
@@ -183,7 +195,7 @@ export function spellSaveDC(c: Character): Derived {
 export function spellAttackBonus(c: Character): Derived {
   const ability = spellcastingAbility(c);
   if (!ability) return derive(c, "attaccoIncantesimi", 0, ["nessun incantatore"]);
-  const mod = abilityMod(c.abilities[ability]);
+  const mod = abilityMod(abilityScore(c, ability));
   const pb = proficiencyBonus(c);
   return derive(c, "attaccoIncantesimi", pb + mod, [
     `+${pb} competenza`,
@@ -196,7 +208,7 @@ export function spellAttackBonus(c: Character): Derived {
  * Il modificatore di Costituzione si applica a ogni livello, anche nel multiclasse.
  */
 export function maxHp(c: Character): Derived {
-  const con = abilityMod(c.abilities.cos);
+  const con = abilityMod(abilityScore(c, "cos"));
   const level = totalLevel(c);
   if (level === 0) return derive(c, "pfMax", 0, []);
 
@@ -281,7 +293,7 @@ export function pactMagic(c: Character): { slots: number; level: number } | null
 
 /** Capacità di carico in libbre: Forza × 15. */
 export function carryCapacity(c: Character): Derived {
-  const str = c.abilities.for;
+  const str = abilityScore(c, "for");
   return derive(c, "capacitaCarico", str * 15, [`${str} FOR × 15`]);
 }
 
@@ -291,7 +303,7 @@ export function carriedWeight(c: Character): number {
 
 /** Bonus di attacco per un'arma o attacco naturale. */
 export function attackBonus(c: Character, attack: Character["attacks"][number]): number {
-  const mod = abilityMod(c.abilities[attack.ability]);
+  const mod = abilityMod(abilityScore(c, attack.ability));
   const pb = attack.proficient ? proficiencyBonus(c) : 0;
   return mod + pb + (attack.bonus ?? 0) - exhaustionPenalty(c);
 }

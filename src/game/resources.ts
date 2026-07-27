@@ -1,5 +1,5 @@
 import type { Character } from "./character.ts";
-import { abilityMod, hitDice, maxHp, pactMagic, spellSlots } from "./rules.ts";
+import { abilityMod, abilityScore, hitDice, maxHp, pactMagic, spellSlots } from "./rules.ts";
 
 /**
  * Consumo delle risorse durante il gioco: slot, usi dei privilegi, Dadi Vita,
@@ -64,7 +64,7 @@ export function spendHitDie(
   if (!gruppo || gruppo.used >= gruppo.total) return { character: c, healed: 0 };
 
   const max = maxHp(c).value;
-  const recupero = Math.max(0, roll + abilityMod(c.abilities.cos));
+  const recupero = Math.max(0, roll + abilityMod(abilityScore(c, "cos")));
   const nuovi = Math.min(max, c.hp.current + recupero);
 
   return {

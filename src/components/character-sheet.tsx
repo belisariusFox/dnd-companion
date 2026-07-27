@@ -37,6 +37,7 @@ import {
 import { wikiUrl } from "@/lib/wiki";
 import {
   abilityMod,
+  abilityScore,
   armorClass,
   attackBonus,
   acAbilities,
@@ -263,8 +264,9 @@ export function CharacterSheet({
                 <AbilityBlock
                   key={a}
                   label={ABILITY_LABEL[a]}
-                  score={c.abilities[a]}
-                  mod={abilityMod(c.abilities[a])}
+                  score={abilityScore(c, a)}
+                  mod={abilityMod(abilityScore(c, a))}
+                  origine={c.originBoosts?.[a]}
                 />
               ))}
             </div>

@@ -219,6 +219,12 @@ export function hydrateCharacter(raw: unknown, id: string, name = "Senza nome"):
     // Senza almeno una classe non si calcolano né PF né competenza.
     classes: classi.length > 0 ? classi : base.classes,
     abilities: { ...base.abilities, ...oggetto(c.abilities, {}) },
+    // Solo caratteristiche vere e valori 1 o 2: il resto non è un punto d'origine.
+    originBoosts: Object.fromEntries(
+      Object.entries(oggetto<Record<string, unknown>>(c.originBoosts, {})).filter(
+        ([k, v]) => (ABILITIES as readonly string[]).includes(k) && (v === 1 || v === 2),
+      ),
+    ),
     saves: { ...base.saves, ...oggetto(c.saves, {}) },
     skills: oggetto(c.skills, {}),
     hp: { ...base.hp, ...oggetto(c.hp, {}) },

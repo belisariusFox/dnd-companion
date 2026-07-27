@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { salvaModifiche, type StatoSalvataggio } from "@/app/actions";
 import { ClassRows } from "@/components/class-rows";
 import { AttackRows, FeatureRows, InventoryRows, SpellRows } from "@/components/sheet-lists";
@@ -18,12 +18,15 @@ import {
   LANGUAGES,
   SKILLS,
   SPECIES,
+  type Ability,
   type ArmorId,
   type CurrencyId,
   type SkillId,
 } from "@/game/data.ts";
 import type { Character } from "@/game/character.ts";
 import { acAbilities } from "@/game/rules.ts";
+import { originBoostsError, type OriginBoosts } from "@/game/manual.ts";
+import { BACKGROUND_GRANTS } from "@/game/manual-data.generated.ts";
 
 /** Le specie e i background sono salvati come etichetta: qui serve la chiave per il select. */
 function keyOf(table: Record<string, string>, label?: string) {
@@ -39,6 +42,18 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
   // Le schede vecchie portano ancora `unarmoredDefense`: il form parte da come
   // il calcolo la legge oggi, così salvando si passa ai campi nuovi da sé.
   const caAbilities = acAbilities(c);
+
+  // Il background sta in stato perché i punti dell'origine dipendono da lui:
+  // cambiandolo, cambiano le tre caratteristiche su cui si possono mettere.
+  const [background, setBackground] = useState(keyOf(BACKGROUNDS, c.background));
+  const [punti, setPunti] = useState<OriginBoosts>(c.originBoosts ?? {});
+
+  const origine = background ? BACKGROUND_GRANTS[background] : undefined;
+  const origineLabel = BACKGROUNDS[background as keyof typeof BACKGROUNDS] ?? "Il background";
+  const totaleOrigine = Object.values(punti).reduce((n, v) => n + (v ?? 0), 0);
+  // La validazione gira sulla scheda come sarebbe salvata, non su quella vecchia:
+  // altrimenti cambiando background direbbe la cosa sbagliata.
+  const erroreOrigine = originBoostsError({ ...c, background: origineLabel }, punti);
 
   return (
     <form action={azione} className="flex flex-col gap-8 pb-28">
@@ -64,7 +79,8 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
             <select
               id="background"
               name="background"
-              defaultValue={keyOf(BACKGROUNDS, c.background)}
+              value={background}
+              onChange={(e) => setBackground(e.target.value)}
               className={inputClass}
             >
               <option value="">—</option>
@@ -95,7 +111,7 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
         <ClassRows classes={c.classes} />
       </Section>
 
-      <Section title="Caratteristiche" aside="punteggio, non modificatore">
+      <Section title="Caratteristiche" aside="punteggio base, senza i punti dell'origine">
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
           {ABILITIES.map((a) => (
             <Field key={a} label={ABILITY_LABEL[a]} htmlFor={`car.${a}`}>
@@ -110,6 +126,54 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
               />
             </Field>
           ))}
+        </div>
+
+        {/* I tre punti dell'origine si indicano qui e li somma l'app. Le caselle
+            sopra tengono il punteggio **base**: chi aveva già sommato i punti a
+            mano deve togliergliili, altrimenti si contano due volte. */}
+        <div className="mt-5 border-t border-rule pt-3">
+          <p className="label-caps">Punti dell&apos;origine</p>
+          {origine ? (
+            <>
+              <p className="mt-1 max-w-[62ch] text-[0.8125rem] text-ink-muted">
+                {origineLabel} dà <strong>3 punti</strong>: +2 e +1 su due caratteristiche, oppure +1
+                su tutte tre. Le caselle qui sopra sono il punteggio <strong>base</strong>: se ce li
+                avevi già sommati dentro, togliglieli e indicali qui.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                {origine.caratteristiche.map((a) => (
+                  <Field key={a} label={ABILITY_LABEL[a as Ability]} htmlFor={`origine.${a}`}>
+                    <select
+                      id={`origine.${a}`}
+                      name={`origine.${a}`}
+                      value={String(punti[a as Ability] ?? 0)}
+                      onChange={(e) =>
+                        setPunti({ ...punti, [a]: Number(e.target.value) })
+                      }
+                      className={`${inputClass} w-24`}
+                    >
+                      <option value="0">—</option>
+                      <option value="1">+1</option>
+                      <option value="2">+2</option>
+                    </select>
+                  </Field>
+                ))}
+              </div>
+              {/* Il conto lo dice mentre si compila: scoprirlo al salvataggio
+                  vuol dire tornare su e ricontare. */}
+              <p
+                className={`mt-2 text-[0.875rem] ${erroreOrigine ? "text-danger" : "text-ink-muted"}`}
+                role={erroreOrigine ? "alert" : undefined}
+              >
+                {erroreOrigine ?? `Distribuiti ${totaleOrigine} punti su 3.`}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 max-w-[62ch] text-[0.8125rem] text-ink-muted">
+              Scegli un background: i tre punti dell&apos;origine si distribuiscono fra le
+              caratteristiche che indica lui.
+            </p>
+          )}
         </div>
       </Section>
 

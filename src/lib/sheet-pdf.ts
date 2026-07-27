@@ -4,6 +4,7 @@ import { classInfo } from "../game/character.ts";
 import { ABILITIES, ABILITY_LABEL } from "../game/data.ts";
 import {
   abilityMod,
+  abilityScore,
   armorClass,
   attackBonus,
   hitDice,
@@ -117,12 +118,12 @@ export async function fillOfficialSheet(c: Character, blank: Uint8Array): Promis
   for (const ab of ABILITIES) {
     const box = riquadri[ab];
     if (!box) continue;
-    draw(sign(abilityMod(c.abilities[ab])), box.mod[0], box.mod[1], {
+    draw(sign(abilityMod(abilityScore(c, ab))), box.mod[0], box.mod[1], {
       size: 15,
       align: "center",
       grassetto: true,
     });
-    draw(c.abilities[ab], box.score[0], box.score[1], { size: 9, align: "center" });
+    draw(abilityScore(c, ab), box.score[0], box.score[1], { size: 9, align: "center" });
   }
 
   // --- Armi: nome, bonus di attacco, danni ---------------------------------
