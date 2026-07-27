@@ -82,8 +82,11 @@ pnpm dev
 | `pnpm check` | Verifica dei calcoli delle regole |
 | `pnpm lint` | ESLint |
 | `pnpm wiki:index` | Rigenera l'elenco delle pagine del wiki 2024 |
+| `pnpm manuale:dati` | Rigenera privilegi di classe, tratti di specie e background |
 
 `pnpm check` gira i calcoli senza browser né framework di test: CA con limite di Destrezza, Difesa senza Armatura, PF multiclasse, slot dei mezzi lanciatori, maestria, esaurimento, riposo lungo, concentrazione. In coda verifica anche il giro dei turni, il lettore dell'indice dei manuali (rientri, pagine, ricerca senza accenti) e i collegamenti al wiki.
+
+`pnpm manuale:dati` estrae dalle pagine del wiki i **fatti** che l'app non può indovinare: i nomi dei privilegi di classe con il loro livello, i nomi dei tratti di specie, e cosa concede ogni background (le tre caratteristiche dei punti d'origine, le abilità, il talento, lo strumento). Nessuna descrizione: quella resta sul wiki e si apre col link. Se una voce non si riconosce lo script si ferma, invece di scrivere un dato inventato.
 
 `pnpm wiki:index` va lanciato quando il wiki aggiunge pagine, cioè qualche volta l'anno. Prende **nomi e indirizzi** delle pagine dall'elenco che il wiki pubblica di sé, non il testo: serve a sapere che "Fireball" sta in `/spell:fireball`, e il contenuto resta là.
 

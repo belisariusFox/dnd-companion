@@ -27,7 +27,14 @@ import { ABILITIES, ABILITY_LABEL, SKILLS, type SkillId } from "@/game/data.ts";
 import { deathOutcome } from "@/game/resources.ts";
 import type { TurnStatus } from "@/game/encounter.ts";
 import { classInfo, groupFeatures, type Character } from "@/game/character.ts";
-import { wikiList, wikiUrl } from "@/lib/wiki";
+import {
+  backgroundGrants,
+  classGroups,
+  fromBackground,
+  speciesGroup,
+  type ManualGroup,
+} from "@/game/manual.ts";
+import { wikiUrl } from "@/lib/wiki";
 import {
   abilityMod,
   armorClass,
@@ -293,7 +300,11 @@ export function CharacterSheet({
                       {SKILLS[s].label}
                     </span>
                   }
-                  hint={SKILLS[s].ability}
+                  // «origine» dice che quella competenza te la dà il background:
+                  // senza, l'unico modo di saperlo è riaprire il manuale.
+                  hint={[SKILLS[s].ability, fromBackground(c, s) ? "origine" : null]
+                    .filter(Boolean)
+                    .join(" · ")}
                   value={sign(skillBonus(c, s).value)}
                   emphasis={(c.skills[s] ?? 0) > 0}
                 />
@@ -423,49 +434,18 @@ export function CharacterSheet({
                 </div>
               ))
             ) : (
-              /* La sezione compare anche vuota: prima sparivi e sembrava che
-                 l'app non avesse i privilegi, mentre non li aveva *questa scheda*.
-                 Con i link alle pagine delle classi si arriva all'elenco vero. */
-              <div className="flex flex-col gap-3">
-                <p className="max-w-[60ch] font-prose text-[0.9375rem] leading-relaxed text-ink-muted">
-                  Nessun privilegio inserito. I privilegi di classe, i tratti di specie e i talenti
-                  si aggiungono {canEdit ? "da «Modifica»" : "dalla pagina di modifica"}: nome,
-                  origine, usi, e il testo che ti serve al tavolo.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="label-caps">Elenchi sul wiki</span>
-                  {c.classes.map((cl) => (
-                    <a
-                      key={cl.classId}
-                      href={wikiUrl(classInfo(cl).label)}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="label-caps rounded-md border border-rule px-2 py-1.5 transition-colors duration-150 hover:border-accent hover:text-accent"
-                    >
-                      {classInfo(cl).label}
-                    </a>
-                  ))}
-                  {c.species ? (
-                    <a
-                      href={wikiUrl(c.species)}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="label-caps rounded-md border border-rule px-2 py-1.5 transition-colors duration-150 hover:border-accent hover:text-accent"
-                    >
-                      {c.species}
-                    </a>
-                  ) : null}
-                  <a
-                    href={wikiList("talento")}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="label-caps rounded-md border border-rule px-2 py-1.5 transition-colors duration-150 hover:border-accent hover:text-accent"
-                  >
-                    Talenti
-                  </a>
-                </div>
-              </div>
+              <p className="max-w-[60ch] font-prose text-[0.9375rem] leading-relaxed text-ink-muted">
+                Non hai scritto nessun privilegio tuo. Qui sotto c&apos;è quello che il manuale ti
+                dà; il testo di ognuno si aggiunge{" "}
+                {canEdit ? "da «Modifica»" : "dalla pagina di modifica"}, quando ti serve averlo
+                sotto gli occhi al tavolo.
+              </p>
             )}
+
+            {/* Ciò che spetta al personaggio per classe, specie e background: non
+                è salvato da nessuna parte, si ricava dai campi che ci sono già.
+                Salire di livello allunga l'elenco da sé. */}
+            <DalManuale c={c} />
           </Section>
 
           {/* Il peso è una regola vera (Forza × 15) ma quasi nessun tavolo la usa:
@@ -505,6 +485,97 @@ export function CharacterSheet({
       {/* Sul telefono i PF restano sotto il pollice anche in fondo alla scheda. */}
       {canEdit ? <BarraAzioni stato={turno} /> : null}
     </ProviderPf>
+  );
+}
+
+/**
+ * Quello che il manuale concede: privilegi di classe fino al livello raggiunto,
+ * tratti di specie, e cosa porta il background.
+ *
+ * Solo nomi, con il link alla pagina che li spiega. I nomi vengono dalle pagine
+ * del wiki (scripts/manual-data.ts), non dalla memoria di nessuno, e non finiscono
+ * nel database: si ricalcolano dai campi della scheda.
+ */
+function DalManuale({ c }: { c: Character }) {
+  const gruppi = [...classGroups(c), speciesGroup(c)].filter((g): g is ManualGroup => g !== null);
+  const origine = backgroundGrants(c);
+  if (gruppi.length === 0 && !origine) return null;
+
+  return (
+    <div className="mt-4 border-t border-rule pt-3">
+      <p className="label-caps mb-2">Dal manuale</p>
+
+      {gruppi.map((g) => (
+        <div key={g.source} className="avoid-break mb-3 last:mb-0">
+          <p className="mb-1 flex items-center gap-2">
+            <span className="text-[0.9375rem] font-semibold">{g.source}</span>
+            <a
+              href={wikiUrl(g.term)}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-print="hide"
+              className="label-caps rounded-md border border-rule px-1.5 py-1 transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              wiki
+            </a>
+          </p>
+          {/* In riga e non una per riga: sono nomi da riconoscere, non da leggere. */}
+          <p className="text-[0.875rem] leading-relaxed text-ink-muted">
+            {g.items.map((i, n) => (
+              <span key={`${i.name}-${n}`}>
+                {n > 0 ? " · " : ""}
+                {i.name}
+                {i.level ? <span className="num text-ink-faint"> {i.level}</span> : null}
+              </span>
+            ))}
+          </p>
+        </div>
+      ))}
+
+      {origine ? (
+        <div className="avoid-break mt-3 border-t border-rule pt-3">
+          <p className="mb-1 flex items-center gap-2">
+            <span className="text-[0.9375rem] font-semibold">{origine.label}</span>
+            <a
+              href={wikiUrl(origine.label)}
+              target="_blank"
+              rel="noreferrer noopener"
+              data-print="hide"
+              className="label-caps rounded-md border border-rule px-1.5 py-1 transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              wiki
+            </a>
+          </p>
+          <dl className="flex flex-col gap-0.5 text-[0.875rem] text-ink-muted">
+            <Concede
+              label="Abilità"
+              value={origine.skills.map((s) => SKILLS[s].label).join(", ")}
+            />
+            <Concede label="Talento" value={origine.feat} termine={origine.feat} />
+            <Concede label="Strumento" value={origine.tool} />
+            {/* La regola dei punti dell'origine è quella che sfugge: tre punti,
+                e solo su queste tre caratteristiche. */}
+            <Concede
+              label="Punti origine"
+              value={`3 fra ${origine.abilities.map((a) => ABILITY_LABEL[a]).join(", ")} — +2 e +1, oppure +1 a tutte tre`}
+            />
+          </dl>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Concede({ label, value, termine }: { label: string; value: string; termine?: string }) {
+  if (!value.trim()) return null;
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <dt className="label-caps">{label}</dt>
+      <dd className="flex items-center gap-1.5">
+        {value}
+        {termine ? <WikiLink name={termine} /> : null}
+      </dd>
+    </div>
   );
 }
 
