@@ -1,4 +1,13 @@
-import { CLASSES, type Ability, type ArmorId, type CasterKind, type CurrencyId, type SkillId } from "./data.ts";
+import {
+  CLASSES,
+  FEATURE_SOURCES,
+  FEATURE_SOURCE_OTHER,
+  type Ability,
+  type ArmorId,
+  type CasterKind,
+  type CurrencyId,
+  type SkillId,
+} from "./data.ts";
 
 /**
  * I numeri che servono ai calcoli per una classe. Le dodici ufficiali stanno in
@@ -54,6 +63,41 @@ const FALLBACK_CLASS: ClassInfo = {
 export function classInfo(cl: ClassLevel): ClassInfo {
   const ufficiale = (CLASSES as Record<string, ClassInfo | undefined>)[cl.classId];
   return ufficiale ?? cl.custom ?? FALLBACK_CLASS;
+}
+
+/**
+ * Privilegi raggruppati per provenienza.
+ *
+ * Un giocatore non chiede «quali privilegi ho»: chiede «cosa mi dà la classe» o
+ * «cosa faceva quel talento». Una lista piatta di venti voci non risponde a
+ * nessuna delle due. L'ordine dei gruppi è quello di `FEATURE_SOURCES`; le
+ * origini fuori elenco vengono dopo, in ordine alfabetico, e quelle vuote per
+ * ultime — così una scheda compilata a metà non mette «Altro» in cima.
+ */
+export function groupFeatures(features: Feature[]): { source: string; features: Feature[] }[] {
+  const gruppi = new Map<string, Feature[]>();
+
+  for (const f of features) {
+    const fonte = f.source?.trim() || FEATURE_SOURCE_OTHER;
+    const esistente = gruppi.get(fonte);
+    if (esistente) esistente.push(f);
+    else gruppi.set(fonte, [f]);
+  }
+
+  const noto = (s: string) => (FEATURE_SOURCES as readonly string[]).indexOf(s);
+
+  return [...gruppi]
+    .map(([source, features]) => ({ source, features }))
+    .sort((a, b) => {
+      // Tre fasce: origini standard nell'ordine del manuale, poi le altre in
+      // ordine alfabetico, poi il gruppo senza origine.
+      const fascia = (s: string) => (noto(s) >= 0 ? 0 : s === FEATURE_SOURCE_OTHER ? 2 : 1);
+      const fa = fascia(a.source);
+      const fb = fascia(b.source);
+      if (fa !== fb) return fa - fb;
+      if (fa === 0) return noto(a.source) - noto(b.source);
+      return a.source.localeCompare(b.source, "it");
+    });
 }
 
 export type InventoryItem = {

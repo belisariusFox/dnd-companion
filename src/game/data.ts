@@ -324,6 +324,20 @@ export const CONDITIONS = [
   "Incosciente",
 ] as const;
 
+/**
+ * Da dove arriva un privilegio.
+ *
+ * Non è un vincolo: il campo resta testo libero, perché una classe di terze parti
+ * può chiamare le sue cose come vuole. Serve a due scopi: suggerire le voci
+ * standard mentre si compila, e dare un ordine ai gruppi sulla scheda — prima
+ * quello che il personaggio *è*, poi quello che ha scelto, poi la roba che porta
+ * addosso.
+ */
+export const FEATURE_SOURCES = ["Classe", "Sottoclasse", "Specie", "Background", "Talento", "Oggetto"] as const;
+
+/** Gruppo di coda per i privilegi senza origine o con un'origine fuori elenco. */
+export const FEATURE_SOURCE_OTHER = "Altro";
+
 /** Esaurimento 2024: ogni livello dà -2 ai tiri di d20 e -1,5m alla velocità. Livello 6 = morte. */
 export const EXHAUSTION_MAX = 6;
 export const EXHAUSTION_D20_PENALTY_PER_LEVEL = 2;

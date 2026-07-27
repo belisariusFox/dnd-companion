@@ -2,7 +2,7 @@
 
 import { CheckField, RepeatableList } from "@/components/repeatable";
 import { Field, inputClass, numClass } from "@/components/ui";
-import { ABILITIES, ABILITY_LABEL, DAMAGE_TYPES } from "@/game/data.ts";
+import { ABILITIES, ABILITY_LABEL, DAMAGE_TYPES, FEATURE_SOURCES } from "@/game/data.ts";
 import type { Attack, Feature, InventoryItem, Recharge, Spell } from "@/game/character.ts";
 
 type Uses = NonNullable<Feature["uses"]>;
@@ -210,13 +210,22 @@ export function FeatureRows({ features }: { features: Feature[] }) {
           <Field label="Nome" className="min-w-40 flex-1">
             <input value={f.name} onChange={(e) => patch({ name: e.target.value })} className={inputClass} />
           </Field>
-          <Field label="Origine" className="w-32">
+          {/* `datalist` e non un select: l'origine raggruppa le voci sulla scheda,
+              quindi conviene suggerire quelle standard, ma una classe di terze
+              parti deve poter scrivere la sua. */}
+          <Field label="Origine" className="w-36">
             <input
               value={f.source ?? ""}
-              placeholder="Classe, specie…"
+              list="origini-privilegio"
+              placeholder="Classe, Specie…"
               onChange={(e) => patch({ source: e.target.value })}
               className={inputClass}
             />
+            <datalist id="origini-privilegio">
+              {FEATURE_SOURCES.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
           </Field>
           {/* Usi limitati: 0 in "massimo" significa capacità senza contatore. */}
           <Field label="Usi max" className="w-20">
