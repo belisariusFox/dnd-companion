@@ -110,6 +110,7 @@ export function CharacterSheet({
                 file da scaricare e non una pagina da navigare. */}
             <a
               href={`/scheda/${id}/pdf`}
+              title="Il modulo ufficiale D&D 2024 compilato: intestazione, caratteristiche, CA, punti ferita, armi, privilegi e competenze."
               className="flex min-h-11 shrink-0 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
             >
               Modulo ufficiale

@@ -44,5 +44,10 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // I file statici non passano da qui: non hanno una sessione da rinfrescare, e
+  // mandarli al login li rompe. `pdf` mancava, e il modulo ufficiale vuoto in
+  // `public/` finiva reindirizzato: la rotta che lo compila riceveva l'HTML della
+  // pagina di login con status 200 e lo passava a pdf-lib. Era l'errore che si
+  // vedeva premendo «Modulo ufficiale».
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|pdf)$).*)"],
 };
