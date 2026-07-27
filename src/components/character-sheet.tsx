@@ -27,6 +27,7 @@ import { ABILITIES, ABILITY_LABEL, SKILLS, type SkillId } from "@/game/data.ts";
 import { deathOutcome } from "@/game/resources.ts";
 import type { TurnStatus } from "@/game/encounter.ts";
 import { classInfo, groupFeatures, type Character } from "@/game/character.ts";
+import { wikiList, wikiUrl } from "@/lib/wiki";
 import {
   abilityMod,
   armorClass,
@@ -146,7 +147,14 @@ export function CharacterSheet({
         />
       ) : null}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10">
+      {/* `data-print="colonne"`: su A4 il breakpoint `lg` non scatta (la carta è
+          larga ~794px) e la scheda usciva in colonna singola su tre pagine, con
+          l'equipaggiamento in fondo alla terza. Le due colonne le prende la
+          stampa da globals.css. */}
+      <div
+        data-print="colonne"
+        className="grid gap-8 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-10"
+      >
         {/* Colonna sinistra: ciò che serve durante il combattimento. */}
         <div className="flex flex-col gap-8">
           <Section title="Vitali">
@@ -395,12 +403,16 @@ export function CharacterSheet({
               giocatore non chiede «quali privilegi ho», chiede «cosa mi dà la
               classe» o «cosa faceva quel talento». Il testo si apre toccando la
               riga, così la lista resta un indice invece di un muro di prosa. */}
-          {c.features.length > 0 ? (
-            <Section
-              title="Privilegi e talenti"
-              aside={`${c.features.length} ${c.features.length === 1 ? "voce" : "voci"} · tocca per il testo`}
-            >
-              {groupFeatures(c.features).map((gruppo) => (
+          <Section
+            title="Privilegi e talenti"
+            aside={
+              c.features.length > 0
+                ? `${c.features.length} ${c.features.length === 1 ? "voce" : "voci"} · tocca per il testo`
+                : undefined
+            }
+          >
+            {c.features.length > 0 ? (
+              groupFeatures(c.features).map((gruppo) => (
                 <div key={gruppo.source} className="avoid-break mb-5 last:mb-0">
                   <h3 className="label-caps mb-1 border-b-2 border-rule-strong pb-1 text-ink">
                     {gruppo.source}
@@ -409,9 +421,52 @@ export function CharacterSheet({
                     <FeatureRow key={f.id} characterId={id} feature={f} canEdit={canEdit} />
                   ))}
                 </div>
-              ))}
-            </Section>
-          ) : null}
+              ))
+            ) : (
+              /* La sezione compare anche vuota: prima sparivi e sembrava che
+                 l'app non avesse i privilegi, mentre non li aveva *questa scheda*.
+                 Con i link alle pagine delle classi si arriva all'elenco vero. */
+              <div className="flex flex-col gap-3">
+                <p className="max-w-[60ch] font-prose text-[0.9375rem] leading-relaxed text-ink-muted">
+                  Nessun privilegio inserito. I privilegi di classe, i tratti di specie e i talenti
+                  si aggiungono {canEdit ? "da «Modifica»" : "dalla pagina di modifica"}: nome,
+                  origine, usi, e il testo che ti serve al tavolo.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="label-caps">Elenchi sul wiki</span>
+                  {c.classes.map((cl) => (
+                    <a
+                      key={cl.classId}
+                      href={wikiUrl(classInfo(cl).label)}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="label-caps rounded-md border border-rule px-2 py-1.5 transition-colors duration-150 hover:border-accent hover:text-accent"
+                    >
+                      {classInfo(cl).label}
+                    </a>
+                  ))}
+                  {c.species ? (
+                    <a
+                      href={wikiUrl(c.species)}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="label-caps rounded-md border border-rule px-2 py-1.5 transition-colors duration-150 hover:border-accent hover:text-accent"
+                    >
+                      {c.species}
+                    </a>
+                  ) : null}
+                  <a
+                    href={wikiList("talento")}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="label-caps rounded-md border border-rule px-2 py-1.5 transition-colors duration-150 hover:border-accent hover:text-accent"
+                  >
+                    Talenti
+                  </a>
+                </div>
+              </div>
+            )}
+          </Section>
 
           {/* Il peso è una regola vera (Forza × 15) ma quasi nessun tavolo la usa:
               se nessun oggetto ha un peso, la capacità è solo rumore e sparisce. */}
