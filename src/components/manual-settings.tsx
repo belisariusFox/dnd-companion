@@ -1,7 +1,60 @@
 "use client";
 
 import { useActionState } from "react";
-import { eliminaManuale, salvaManuale, type StatoManuale } from "@/app/actions";
+import { eliminaManuale, estraiIndice, salvaManuale, type StatoManuale } from "@/app/actions";
+
+/**
+ * Indice dai segnalibri del PDF.
+ *
+ * I manuali sono scansioni: le pagine sono immagini e non c'è testo da cercare.
+ * I segnalibri però sono testo vero, con la loro destinazione — quindi novecento
+ * voci da digitare a mano diventano un bottone. Chiede conferma solo se c'è già
+ * un indice: quello lo sovrascrive, e può essere lavoro di ore.
+ */
+function EstraiIndice({ id, indicePresente }: { id: string; indicePresente: boolean }) {
+  const [stato, azione, inCorso] = useActionState<StatoManuale, FormData>(
+    estraiIndice.bind(null, id),
+    {},
+  );
+
+  return (
+    <form
+      action={azione}
+      onSubmit={(e) => {
+        if (
+          indicePresente &&
+          !confirm("L'indice attuale viene sostituito da quello dei segnalibri. Procedo?")
+        ) {
+          e.preventDefault();
+        }
+      }}
+      className="mt-4 flex flex-wrap items-center gap-3 border-b border-rule pb-4"
+    >
+      <button
+        type="submit"
+        disabled={inCorso}
+        className="min-h-12 rounded-md border border-rule-strong px-4 text-[0.9375rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent disabled:opacity-50"
+      >
+        {inCorso ? "Leggo il PDF…" : "Estrai l'indice dal PDF"}
+      </button>
+      <p className="max-w-[52ch] text-[0.8125rem] text-ink-muted">
+        Legge i segnalibri del PDF, quelli che il lettore mostra nella barra laterale. Funziona anche
+        su una scansione, perché i segnalibri sono testo. I nomi restano in inglese: gli alias
+        italiani si aggiungono dopo, con la barra verticale.
+      </p>
+      {stato.messaggio ? (
+        <p aria-live="polite" className="w-full text-[0.875rem] font-semibold">
+          {stato.messaggio}
+        </p>
+      ) : null}
+      {stato.errore ? (
+        <p role="alert" className="w-full max-w-[60ch] text-[0.875rem] text-danger">
+          {stato.errore}
+        </p>
+      ) : null}
+    </form>
+  );
+}
 
 /**
  * Rinomina dallo scaffale.
@@ -96,6 +149,10 @@ export function ImpostazioniManuale({
       <h2 className="label-caps text-ink">
         Indice e impostazioni · {voci} {voci === 1 ? "voce" : "voci"}
       </h2>
+
+      {/* Fuori dal form di salvataggio: un form dentro un altro form non è HTML
+          valido. In cima perché è la scorciatoia che riempie il campo più grande. */}
+      <EstraiIndice id={id} indicePresente={indice.trim().length > 0} />
 
       <form action={azione} className="mt-4 flex flex-col gap-4">
         <label className="flex flex-col gap-1.5">

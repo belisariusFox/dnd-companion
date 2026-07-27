@@ -52,6 +52,9 @@ import {
   type DeathSaveKind,
 } from "@/game/resources.ts";
 import { abilityMod, armorClass, initiative, longRest, maxHp, shortRest } from "@/game/rules.ts";
+import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
+import { manualUrl } from "@/lib/manuals";
+import { extractOutline } from "@/lib/manual-outline";
 import { BUCKET_MANUALI } from "@/lib/storage";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -657,7 +660,13 @@ export async function applicaTiroMorte(id: string, natural: number) {
 // Manuali
 // ---------------------------------------------------------------------------
 
-export type StatoManuale = { errore?: string; id?: string; salvato?: boolean };
+export type StatoManuale = {
+  errore?: string;
+  id?: string;
+  salvato?: boolean;
+  /** Esito da leggere, per le azioni che fanno più che salvare un campo. */
+  messaggio?: string;
+};
 
 /** 42501 = riga bloccata dalla RLS: qui vuol dire sempre "non sei il DM". */
 function soloIlDm(error: { code?: string; message: string }, cosa: string): string {
@@ -743,6 +752,67 @@ export async function salvaManuale(
   revalidatePath(`/manuali/${id}`);
   revalidatePath("/manuali");
   return { salvato: true };
+}
+
+/** Tetto di sicurezza sul PDF da scaricare: il bucket si ferma a 50 MB, un link no. */
+const MAX_PDF_BYTE = 150 * 1024 * 1024;
+
+/**
+ * Ricava l'indice dai segnalibri del PDF.
+ *
+ * I manuali sono scansioni — le pagine sono immagini, non c'è testo da cercare —
+ * ma i segnalibri sono testo vero con una destinazione precisa: novecento voci
+ * da digitare a mano diventano un bottone.
+ *
+ * Le pagine dei segnalibri sono quelle **del PDF**, non quelle stampate sul
+ * manuale, quindi lo scarto va a zero: sommarlo conterebbe due volte lo
+ * scostamento che i segnalibri hanno già dentro.
+ */
+// Nessun `prev` né `formData`: non serve niente dal browser, solo l'id. Una
+// funzione con meno parametri resta compatibile con `useActionState`.
+export async function estraiIndice(id: string): Promise<StatoManuale> {
+  const url = await manualUrl(id);
+  if (!url) return { errore: "Questo manuale non ha un PDF raggiungibile." };
+
+  let voci: OutlineEntry[];
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return { errore: `Il PDF non risponde (${res.status}).` };
+
+    const lunghezza = Number(res.headers.get("content-length") ?? 0);
+    if (lunghezza > MAX_PDF_BYTE) {
+      return { errore: `Il PDF pesa ${Math.round(lunghezza / 1024 / 1024)} MB: troppo per leggerlo qui.` };
+    }
+
+    voci = await extractOutline(new Uint8Array(await res.arrayBuffer()));
+  } catch (e) {
+    // Un PDF illeggibile è un caso normale, non un errore da far esplodere.
+    return { errore: `Lettura del PDF fallita: ${e instanceof Error ? e.message : "formato non riconosciuto"}` };
+  }
+
+  if (voci.length === 0) {
+    return {
+      errore:
+        "Questo PDF non ha segnalibri: l'indice va incollato a mano. Sono i titoli che il lettore mostra nella barra laterale.",
+    };
+  }
+
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("manuals")
+    .update({ toc: tocFromOutline(voci), page_offset: 0 })
+    .eq("id", id)
+    .select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare i manuali") };
+  if (!data?.length) return { errore: "Solo il DM può modificare i manuali." };
+
+  revalidatePath(`/manuali/${id}`);
+  revalidatePath("/manuali");
+  return {
+    salvato: true,
+    messaggio: `${voci.length} voci lette dai segnalibri. Scarto azzerato: quelle pagine sono già quelle del PDF.`,
+  };
 }
 
 /** Via la riga e, se il PDF stava nel bucket, anche il file: non serve a nessuno. */
