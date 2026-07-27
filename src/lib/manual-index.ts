@@ -56,7 +56,16 @@ export function parseToc(text: string): TocEntry[] {
     // La barra separa il titolo dai suoi alias: si divide dopo aver staccato la
     // pagina, così un numero in fondo resta la pagina e non finisce in un alias.
     const [rawMain, ...rawAliases] = rawTitle.split("|");
-    const clean = (s: string) => s.replace(LEADING_BULLET, "").replace(TRAILING_NOISE, "").trim();
+
+    /**
+     * Un titolo che è *tutto* rumore non è rumore: è un titolo di una lettera
+     * sola. L'elenco degli incantesimi è diviso per lettera ("P 302"), e la
+     * regola che stacca i residui di "p. 236" si mangiava la voce intera.
+     */
+    const clean = (s: string) => {
+      const pulito = s.replace(LEADING_BULLET, "").replace(TRAILING_NOISE, "").trim();
+      return pulito || s.trim();
+    };
 
     const title = clean(rawMain);
     if (!title) return;
@@ -75,6 +84,40 @@ export function parseToc(text: string): TocEntry[] {
 /** Pagina del lettore PDF. Sotto 1 non esiste: meglio la prima che una pagina vuota. */
 export function pdfPage(page: number, offset: number): number {
   return Math.max(1, page + offset);
+}
+
+/** Una voce dei segnalibri di un PDF: livello di annidamento, titolo, pagina. */
+export type OutlineEntry = { level: number; title: string; page: number | null };
+
+/**
+ * Segnalibri di un PDF → il testo dell'indice.
+ *
+ * Scrivere il formato sta nello stesso file che lo legge: se cambia una regola,
+ * l'altra metà è sotto gli occhi. La verifica è un giro completo — si genera, si
+ * rilegge con `parseToc`, e si controlla di riavere gli stessi titoli e le stesse
+ * pagine.
+ *
+ * Il livello viene scritto per intero anche oltre il secondo: `parseToc` lo
+ * limita in lettura per non rendere l'indice illeggibile, ma buttare via
+ * l'annidamento in scrittura sarebbe perdere dati che il PDF ci ha dato.
+ */
+export function tocFromOutline(entries: OutlineEntry[]): string {
+  return entries
+    .map(({ level, title, page }) => {
+      // Un titolo su più righe, o con rientri suoi, romperebbe il formato.
+      const pulito = title
+        .replace(/\s+/g, " ")
+        // La barra verticale separa il titolo dagli alias: dentro un titolo
+        // spaccherebbe la voce in due.
+        .replace(/\|/g, "/")
+        .trim();
+      if (!pulito) return null;
+
+      const rientro = "  ".repeat(Math.max(0, Math.trunc(level)));
+      return page === null ? `${rientro}${pulito}` : `${rientro}${pulito} ${page}`;
+    })
+    .filter((r): r is string => r !== null)
+    .join("\n");
 }
 
 /** Accenti e maiuscole non devono impedire di trovare "Difesa senza Armatura". */

@@ -60,7 +60,11 @@ export default async function ManualePage({
 
       {member?.role === "dm" ? (
         <div className="mt-10">
+          {/* La chiave rimonta il pannello quando l'indice cambia: i campi sono
+              `defaultValue`, e dopo un'estrazione mostrerebbero ancora il testo
+              vecchio fino a un ricaricamento a mano. */}
           <ImpostazioniManuale
+            key={`${manuale.toc.length}-${manuale.page_offset}`}
             id={manuale.id}
             titolo={manuale.title}
             scarto={manuale.page_offset}
