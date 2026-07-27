@@ -3,7 +3,7 @@
  * Se un calcolo si rompe, questo file fallisce con la riga esatta.
  */
 import assert from "node:assert/strict";
-import { classInfo, emptyCharacter, type Character } from "./character.ts";
+import { classInfo, emptyCharacter, groupFeatures, type Character, type Feature } from "./character.ts";
 import {
   abilityMod,
   armorClass,
@@ -324,5 +324,48 @@ assert.equal(concentrationDC(45), 22);
 const concentrato = { ...warlockStanco, concentratingOn: "Vincolo Arcano" };
 assert.equal(longRest(concentrato).concentratingOn, null);
 assert.equal(shortRest(concentrato).concentratingOn, "Vincolo Arcano");
+
+// --- Privilegi raggruppati per provenienza --------------------------------
+
+const priv = (name: string, source?: string): Feature => ({ id: name, name, ...(source ? { source } : {}) });
+
+const gruppi = groupFeatures([
+  priv("Maestria nelle Armi"),
+  priv("Ira", "Classe"),
+  priv("Soffio del Drago", "Specie"),
+  priv("Robusto", "Talento"),
+  priv("Occhio Attento", "Background"),
+  priv("Cintura dei Giganti", "Oggetto"),
+  priv("Zampata", "Manuale della casa"),
+  priv("Furia Berserker", "Sottoclasse"),
+  priv("Difesa senza Armatura", "Classe"),
+]);
+
+// Le origini standard vengono nell'ordine del manuale, non alfabetico.
+assert.deepEqual(
+  gruppi.map((g) => g.source),
+  ["Classe", "Sottoclasse", "Specie", "Background", "Talento", "Oggetto", "Manuale della casa", "Altro"],
+);
+
+// Le voci della stessa origine restano insieme e nell'ordine della scheda.
+assert.deepEqual(
+  gruppi[0].features.map((f) => f.name),
+  ["Ira", "Difesa senza Armatura"],
+);
+assert.deepEqual(gruppi[7].features.map((f) => f.name), ["Maestria nelle Armi"], "senza origine va in coda");
+
+// Un'origine scritta con spazi intorno è la stessa origine, non un gruppo nuovo.
+assert.equal(groupFeatures([priv("A", "Classe"), priv("B", " Classe ")]).length, 1);
+
+// Nessun privilegio: nessun gruppo, non un gruppo vuoto.
+assert.deepEqual(groupFeatures([]), []);
+
+// Ogni privilegio finisce in un gruppo e in uno solo.
+const molti = Array.from({ length: 12 }, (_, i) => priv(`P${i}`, i % 3 === 0 ? "Talento" : undefined));
+assert.equal(
+  groupFeatures(molti).reduce((n, g) => n + g.features.length, 0),
+  12,
+  "nessuna voce persa nel raggruppamento",
+);
 
 console.log("✓ regole ok");

@@ -166,8 +166,9 @@ export async function salvaModifiche(
     .from("characters")
     .select("data")
     .eq("id", id)
-    .single();
+    .maybeSingle();
   if (readError) return { errore: `Lettura fallita: ${readError.message}` };
+  if (!row) return { errore: "Questa scheda non esiste più." };
 
   // Anche in scrittura: una riga con `data` incompleto altrimenti fa cadere
   // il salvataggio invece di sistemarsi.
@@ -474,12 +475,20 @@ export async function terminaScontro(id: string) {
 async function mutateCharacter(id: string, fn: (c: Character) => Character) {
   const supabase = await supabaseServer();
 
+  // `maybeSingle` e non `single`: una scheda cancellata da un altro dispositivo
+  // resta visibile su questo telefono finché non arriva l'aggiornamento, e
+  // toccarne i PF faceva morire la pagina intera con «A server error occurred».
+  // Non c'è niente da aggiornare: si esce, e il prossimo render la fa sparire.
   const { data: row, error: readError } = await supabase
     .from("characters")
     .select("data")
     .eq("id", id)
-    .single();
+    .maybeSingle();
   if (readError) throw new Error(`Lettura scheda fallita: ${readError.message}`);
+  if (!row) {
+    revalidatePath("/");
+    return;
+  }
 
   // `syncCharacter` tiene le invarianti a ogni modifica: sopra zero PF i tiri
   // contro la morte non restano appesi, sotto zero cade la concentrazione.
@@ -595,8 +604,9 @@ export async function dichiaraIniziativa(characterId: string, natural: number) {
     .from("characters")
     .select("data")
     .eq("id", characterId)
-    .single();
+    .maybeSingle();
   if (readError) return { errore: `Lettura scheda fallita: ${readError.message}` };
+  if (!row) return { errore: "Questa scheda non esiste più." };
 
   const totale = natural + initiative(hydrateCharacter(row.data, characterId)).value;
   const { error } = await supabase.rpc("set_own_initiative", {

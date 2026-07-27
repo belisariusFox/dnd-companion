@@ -108,4 +108,10 @@
   .avoid-break {
     break-inside: avoid;
   }
+
+  /* Sulla carta si vuole tutto: un privilegio chiuso non stamperebbe il suo
+     testo, e la scheda stampata è proprio quella da leggere senza toccarla. */
+  details::details-content {
+    content-visibility: visible;
+  }
 }

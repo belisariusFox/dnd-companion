@@ -16,17 +16,17 @@ import { PrintButton } from "@/components/print-button";
 import {
   Concentrazione,
   DeathSaves,
+  FeatureRow,
   HitDieRow,
   Ispirazione,
   RestButtons,
   SlotDots,
   ToggleConcentrazione,
-  UsesCounter,
 } from "@/components/sheet-resources";
 import { ABILITIES, ABILITY_LABEL, SKILLS, type SkillId } from "@/game/data.ts";
 import { deathOutcome } from "@/game/resources.ts";
 import type { TurnStatus } from "@/game/encounter.ts";
-import { classInfo, type Character } from "@/game/character.ts";
+import { classInfo, groupFeatures, type Character } from "@/game/character.ts";
 import {
   abilityMod,
   armorClass,
@@ -390,25 +390,23 @@ export function CharacterSheet({
             </Section>
           ) : null}
 
+          {/* Tutto ciò che il personaggio sa fare, diviso per provenienza: un
+              giocatore non chiede «quali privilegi ho», chiede «cosa mi dà la
+              classe» o «cosa faceva quel talento». Il testo si apre toccando la
+              riga, così la lista resta un indice invece di un muro di prosa. */}
           {c.features.length > 0 ? (
-            <Section title="Privilegi">
-              {c.features.map((f) => (
-                <div key={f.id}>
-                  <div className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1">
-                      {canEdit ? (
-                        <UsesCounter characterId={id} feature={f} />
-                      ) : (
-                        <Row
-                          label={f.name}
-                          hint={f.uses ? `riposo ${f.uses.recharge}` : undefined}
-                          value={f.uses ? `${f.uses.max - f.uses.used}/${f.uses.max}` : "—"}
-                        />
-                      )}
-                    </span>
-                    <WikiLink name={f.name} />
-                  </div>
-                  <Testo value={f.notes} />
+            <Section
+              title="Privilegi e talenti"
+              aside={`${c.features.length} ${c.features.length === 1 ? "voce" : "voci"} · tocca per il testo`}
+            >
+              {groupFeatures(c.features).map((gruppo) => (
+                <div key={gruppo.source} className="avoid-break mb-5 last:mb-0">
+                  <h3 className="label-caps mb-1 border-b-2 border-rule-strong pb-1 text-ink">
+                    {gruppo.source}
+                  </h3>
+                  {gruppo.features.map((f) => (
+                    <FeatureRow key={f.id} characterId={id} feature={f} canEdit={canEdit} />
+                  ))}
                 </div>
               ))}
             </Section>

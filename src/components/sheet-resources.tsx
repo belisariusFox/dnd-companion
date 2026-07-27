@@ -13,7 +13,7 @@ import {
   usaSlot,
   usaSlotPatto,
 } from "@/app/actions";
-import { numClass, sign } from "@/components/ui";
+import { WikiLink, numClass, sign } from "@/components/ui";
 import type { Feature } from "@/game/character.ts";
 import type { DeathOutcome } from "@/game/resources.ts";
 import { concentrationDC } from "@/game/rules.ts";
@@ -109,26 +109,39 @@ export function SlotDots({
   );
 }
 
-/** Usi di un privilegio. Senza contatore resta una riga di sola lettura. */
-export function UsesCounter({
+/**
+ * Un privilegio: nome, usi, e il testo che si apre toccandolo.
+ *
+ * Il testo prima stava sempre aperto, e con venti privilegi la scheda diventava
+ * un muro di prosa da scorrere per trovare il nome che si cercava. Chiuso, la
+ * lista torna un indice: si legge tutto in un colpo d'occhio e si apre solo
+ * quello che serve adesso.
+ *
+ * `<details>` nativo: nessuno stato da gestire, funziona senza JavaScript e resta
+ * aperto durante un aggiornamento della pagina.
+ */
+export function FeatureRow({
   characterId,
   feature,
+  canEdit,
 }: {
   characterId: string;
   feature: Feature;
+  canEdit: boolean;
 }) {
   const [inCorso, azione] = useAzione();
   const uses = feature.uses;
+  const testo = feature.notes?.trim();
 
-  return (
-    <div className="flex min-h-12 items-center justify-between gap-3 border-b border-rule py-1.5">
-      <span className="min-w-0">
-        <span className="block truncate text-[0.9375rem]">{feature.name}</span>
-        {uses ? <span className="label-caps">riposo {uses.recharge}</span> : null}
-      </span>
-
-      {uses ? (
-        <span className="flex shrink-0 items-center gap-1.5" data-print="hide">
+  const destra = (
+    // I comandi stanno dentro il summary, dove il pollice li trova: `preventDefault`
+    // impedisce che spendere un uso apra o chiuda anche la descrizione.
+    <span
+      className="flex shrink-0 items-center gap-1.5"
+      onClick={(e) => e.preventDefault()}
+    >
+      {uses && canEdit ? (
+        <>
           <MiniButton
             disabled={inCorso || uses.used >= uses.max}
             onClick={() => azione(() => usaPrivilegio(characterId, feature.id, 1))}
@@ -146,11 +159,48 @@ export function UsesCounter({
           >
             +
           </MiniButton>
+        </>
+      ) : uses ? (
+        <span className="num text-[1.125rem] font-semibold tabular-nums">
+          {uses.max - uses.used}/{uses.max}
         </span>
-      ) : (
-        <span className="num text-[1.25rem] text-ink-faint">—</span>
-      )}
-    </div>
+      ) : null}
+      <WikiLink name={feature.name} />
+    </span>
+  );
+
+  const nome = (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-[0.9375rem]">{feature.name}</span>
+      {uses ? <span className="label-caps">riposo {uses.recharge}</span> : null}
+    </span>
+  );
+
+  // Senza testo non c'è niente da aprire: un `<details>` vuoto sarebbe un
+  // comando che non fa nulla.
+  if (!testo) {
+    return (
+      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-rule py-1.5">
+        {nome}
+        {destra}
+      </div>
+    );
+  }
+
+  return (
+    <details className="group border-b border-rule">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-1.5 transition-colors duration-150 hover:text-accent [&::-webkit-details-marker]:hidden">
+        {nome}
+        {destra}
+        <span aria-hidden className="label-caps w-3 shrink-0 text-right">
+          <span className="group-open:hidden">+</span>
+          <span className="hidden group-open:inline">−</span>
+        </span>
+      </summary>
+      <p className="mb-2 max-w-[68ch] font-prose text-[0.9375rem] leading-relaxed text-ink-muted">
+        {testo}
+      </p>
+    </details>
   );
 }
 
