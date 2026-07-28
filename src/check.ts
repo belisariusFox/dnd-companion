@@ -8,6 +8,7 @@ import "./game/parse.check.ts";
 import "./game/encounter.check.ts";
 import "./game/resources.check.ts";
 import "./game/manual.check.ts";
+import "./game/bestiario.check.ts";
 import "./game/d20.check.ts";
 import "./lib/manual-index.check.ts";
 import "./lib/wiki.check.ts";

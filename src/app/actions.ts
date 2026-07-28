@@ -47,6 +47,7 @@ import {
   type Encounter,
 } from "@/game/encounter.ts";
 import { applyDeathRoll, isValidD20 } from "@/game/d20.ts";
+import { CREATURE } from "@/game/bestiario.generated.ts";
 import {
   markDeathSave,
   restoreHitDie,
@@ -564,12 +565,17 @@ export async function aggiungiCombattente(id: string, formData: FormData) {
   if (!name) return;
 
   const hp = Number(formData.get("pf")) || 0;
+  // `ca` esisteva in `Combatant` da sempre ma il form non la leggeva: un mostro
+  // improvvisato entrava senza classe armatura e il tabellone non aveva nulla da
+  // mostrare.
+  const ac = Number(formData.get("ca")) || 0;
   const nuovo: Combatant = {
     id: crypto.randomUUID(),
     name,
     initiative: Math.trunc(Number(formData.get("iniziativa")) || 0),
     kind: "png",
     ...(hp > 0 ? { hp, maxHp: hp } : {}),
+    ...(ac > 0 ? { ac } : {}),
   };
 
   const attivo = activeCombatant(e);
@@ -577,6 +583,40 @@ export async function aggiungiCombattente(id: string, formData: FormData) {
   const turn = attivo ? combatants.findIndex((c) => c.id === attivo.id) : e.turn;
 
   await writeEncounter(id, { combatants, turn });
+}
+
+/**
+ * Aggiunge una creatura dell'SRD scelta dalla ricerca.
+ *
+ * L'iniziativa la tira il **server**, `d20 + init`, come fa già `avviaScontro`
+ * per i PNG: chi aggiunge un goblin a metà scontro non deve tirare a mano né
+ * sapere la sua Destrezza, e due posti che tirano l'iniziativa in modi diversi
+ * sono un modo per litigare al tavolo.
+ *
+ * Arriva la chiave e non i numeri: quelli si rileggono dalla tabella generata,
+ * così un client che mandasse un goblin con 500 PF non verrebbe creduto.
+ */
+export async function aggiungiCreatura(id: string, chiave: string) {
+  const creatura = CREATURE.find((c) => c.key === chiave);
+  if (!creatura) return { errore: "Creatura sconosciuta." };
+
+  const e = await readEncounter(id);
+  const nuovo: Combatant = {
+    id: crypto.randomUUID(),
+    name: creatura.name,
+    initiative: roll(20) + creatura.init,
+    kind: "png",
+    hp: creatura.hp,
+    maxHp: creatura.hp,
+    ac: creatura.ac,
+  };
+
+  const attivo = activeCombatant(e);
+  const combatants = sortByInitiative([...e.combatants, nuovo]);
+  const turn = attivo ? combatants.findIndex((c) => c.id === attivo.id) : e.turn;
+
+  await writeEncounter(id, { combatants, turn });
+  return {};
 }
 
 export async function terminaScontro(id: string) {

@@ -1,8 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   aggiungiCombattente,
+  aggiungiCreatura,
   avanzaTurno,
   impostaIniziativa,
   indietroTurno,
@@ -10,6 +11,7 @@ import {
   terminaScontro,
 } from "@/app/actions";
 import { inputClass, numClass } from "@/components/ui";
+import { cercaCreatura, gradoSfida } from "@/game/bestiario.ts";
 import { activeCombatant, type Encounter } from "@/game/encounter.ts";
 
 /**
@@ -141,32 +143,115 @@ export function EncounterBoard({ e, canControl }: { e: Encounter; canControl: bo
             </button>
           </div>
 
-          <form
-            action={aggiungiCombattente.bind(null, e.id)}
-            className="flex flex-wrap items-end gap-2 border-t border-rule pt-3"
-            data-print="hide"
-          >
-            <label className="flex min-w-40 flex-1 flex-col gap-1">
-              <span className="label-caps">Aggiungi un mostro</span>
-              <input name="nome" placeholder="Goblin 3" required className={inputClass} />
-            </label>
-            <label className="flex w-24 flex-col gap-1">
-              <span className="label-caps">Iniziativa</span>
-              <input name="iniziativa" type="number" defaultValue={0} className={numClass} />
-            </label>
-            <label className="flex w-24 flex-col gap-1">
-              <span className="label-caps">PF</span>
-              <input name="pf" type="number" min={0} defaultValue={0} className={numClass} />
-            </label>
-            <button
-              type="submit"
-              className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+          <div className="border-t border-rule pt-3" data-print="hide">
+            <CercaBestiario encounterId={e.id} />
+
+            <form
+              action={aggiungiCombattente.bind(null, e.id)}
+              className="mt-4 flex flex-wrap items-end gap-2"
             >
-              Aggiungi
-            </button>
-          </form>
+              <label className="flex min-w-40 flex-1 flex-col gap-1">
+                <span className="label-caps">Oppure inventane uno</span>
+                <input name="nome" placeholder="Goblin 3" required className={inputClass} />
+              </label>
+              <label className="flex w-24 flex-col gap-1">
+                <span className="label-caps">Iniziativa</span>
+                <input name="iniziativa" type="number" defaultValue={0} className={numClass} />
+              </label>
+              <label className="flex w-24 flex-col gap-1">
+                <span className="label-caps">PF</span>
+                <input name="pf" type="number" min={0} defaultValue={0} className={numClass} />
+              </label>
+              {/* La CA c'era in `Combatant` ma non nel form: un mostro
+                  improvvisato entrava senza classe armatura. */}
+              <label className="flex w-24 flex-col gap-1">
+                <span className="label-caps">CA</span>
+                <input name="ca" type="number" min={0} defaultValue={0} className={numClass} />
+              </label>
+              <button
+                type="submit"
+                className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+              >
+                Aggiungi
+              </button>
+            </form>
+          </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Ricerca fra le 331 creature dell'SRD, dentro lo scontro.
+ *
+ * L'indice pesa 27 KB e sta nel bundle: la ricerca è istantanea e non fa un giro
+ * al server per ogni lettera. I blocchi completi — azioni, resistenze, tiri
+ * salvezza — sarebbero altri 1300 KB e non hanno dove stare in `Combatant`:
+ * per quelli c'è il link a Open5e sulla riga del combattente.
+ *
+ * Al server va la **chiave**, non i numeri: `aggiungiCreatura` li rilegge dalla
+ * tabella, così un client che mandasse un goblin da 500 PF non verrebbe creduto.
+ */
+function CercaBestiario({ encounterId }: { encounterId: string }) {
+  const [query, setQuery] = useState("");
+  const [errore, setErrore] = useState<string | null>(null);
+  const [inCorso, avvia] = useTransition();
+
+  const risultati = cercaCreatura(query);
+
+  const aggiungi = (chiave: string) => {
+    setErrore(null);
+    avvia(async () => {
+      const esito = await aggiungiCreatura(encounterId, chiave);
+      if (esito.errore) return setErrore(esito.errore);
+      setQuery("");
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex flex-col gap-1">
+        <span className="label-caps">Aggiungi dal bestiario</span>
+        <input
+          value={query}
+          onChange={(ev) => setQuery(ev.target.value)}
+          placeholder="goblin, orso, drago…"
+          autoComplete="off"
+          disabled={inCorso}
+          className={inputClass}
+        />
+      </label>
+
+      {risultati.length > 0 ? (
+        <ul className="flex flex-col rounded-md bg-paper-sunken p-1">
+          {risultati.map((c) => (
+            <li key={c.key}>
+              <button
+                type="button"
+                onClick={() => aggiungi(c.key)}
+                disabled={inCorso}
+                className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left transition-colors duration-150 hover:bg-paper disabled:opacity-50"
+              >
+                <span className="min-w-0 truncate text-[0.9375rem] font-semibold">{c.name}</span>
+                <span className="num shrink-0 text-[0.8125rem] text-ink-muted tabular-nums">
+                  CA {c.ac} · PF {c.hp} · GS {gradoSfida(c.cr)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : query.trim().length >= 2 ? (
+        <p className="text-[0.8125rem] text-ink-muted">
+          Nessuna creatura con questo nome. I nomi sono in inglese, come sul manuale.
+        </p>
+      ) : null}
+
+      {errore ? (
+        <p role="alert" className="text-[0.875rem] text-danger">
+          {errore}
+        </p>
+      ) : null}
     </div>
   );
 }
