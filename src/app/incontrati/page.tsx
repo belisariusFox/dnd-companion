@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { NotePng } from "@/components/note-png";
 import { Avatar } from "@/components/ui";
-import { listPngRivelati } from "@/lib/data";
+import { currentMember, listMembers, listNotePng, listPngRivelati } from "@/lib/data";
 
 /**
  * I PNG che il party ha incontrato.
@@ -14,7 +15,18 @@ import { listPngRivelati } from "@/lib/data";
  * giocatori. Un link che porta a un rimbalzo è peggio di nessun link.
  */
 export default async function IncontratiPage() {
-  const png = await listPngRivelati();
+  const [png, note, membri, io] = await Promise.all([
+    listPngRivelati(),
+    listNotePng(),
+    listMembers(),
+    currentMember(),
+  ]);
+
+  // author_id → nome. `png_notes.author_id` punta a auth.users e non a members,
+  // quindi la join non la costruisce Supabase: cinque persone, si associa qui.
+  const nomi = Object.fromEntries(
+    membri.map((m) => [m.user_id, m.display_name || "senza nome"]),
+  );
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 sm:px-6">
@@ -48,6 +60,16 @@ export default async function IncontratiPage() {
                   <p className="mt-2 max-w-[60ch] font-prose text-[1rem] leading-relaxed whitespace-pre-line">
                     {p.note_dm}
                   </p>
+                ) : null}
+
+                {io ? (
+                  <NotePng
+                    pngId={p.id}
+                    note={note.filter((n) => n.png_id === p.id)}
+                    nomi={nomi}
+                    utente={io.user_id}
+                    isDm={io.role === "dm"}
+                  />
                 ) : null}
               </div>
             </li>

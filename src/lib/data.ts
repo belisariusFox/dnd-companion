@@ -124,6 +124,49 @@ export const listPngRivelati = cache(async (): Promise<PngRivelato[]> => {
   return (data ?? []) as PngRivelato[];
 });
 
+export type NotaPng = {
+  id: string;
+  png_id: string;
+  author_id: string;
+  body: string;
+  shared: boolean;
+  created_at: string;
+};
+
+/**
+ * Le note dei giocatori sui PNG.
+ *
+ * Cosa torna lo decide la RLS, non questa query: le proprie, quelle condivise, e
+ * al DM tutte. Una `select` senza filtri è corretta proprio perché il filtro sta
+ * nel database — scriverlo anche qui vorrebbe dire due posti che possono
+ * divergere, e quello che conta resterebbe comunque il database.
+ */
+export const listNotePng = cache(async (): Promise<NotaPng[]> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("png_notes")
+    .select("id, png_id, author_id, body, shared, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(`Lettura note fallita: ${error.message}`);
+  return data ?? [];
+});
+
+/**
+ * Il gruppo, per dare un nome a `author_id`.
+ *
+ * `png_notes.author_id` punta a `auth.users` e non a `members`, quindi Supabase
+ * non costruisce la join da sé. Cinque persone: una query e un'associazione nel
+ * componente costano meno di una chiave esterna inventata per l'occasione.
+ */
+export const listMembers = cache(async (): Promise<Member[]> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.from("members").select("user_id, display_name, role");
+
+  if (error) throw new Error(`Lettura membri fallita: ${error.message}`);
+  return data ?? [];
+});
+
 export const getCharacter = cache(async (id: string): Promise<CharacterRow | null> => {
   const supabase = await supabaseServer();
   const { data, error } = await supabase
