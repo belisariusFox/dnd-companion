@@ -86,7 +86,33 @@ punteggi coi punti dell'origine già sommati (`abilityScore`), PF massimi, CA. N
 è un riassunto di quello che hai digitato, è una **rilettura di quello che è stato
 salvato** — che è l'unico modo in cui un riepilogo dice la verità.
 
-## 3. L'array standard
+## 3. I punteggi, come sono usciti dai dadi
+
+**Questa sezione sostituisce l'array standard**, che era la scelta iniziale ed è
+stata ribaltata: al tavolo di Luca i dadi si tirano fisici, quindi il passo 3 sono
+**sei caselle in cui si scrive quello che è uscito**, non sei valori fissi da
+distribuire.
+
+Conseguenza: `src/game/array-standard.ts` e i suoi check sono stati **cancellati**
+invece di lasciati in giro. Un modulo con venti assert a difendere una cosa che
+nessuno usa costa più di quanto valga, e il prossimo che lo legge non può sapere
+che è morto.
+
+Intervallo 1-30, lo stesso del form di modifica, e non 3-18: con 4d6 scartando il
+più basso esce da 3 a 18, ma un DM che concede un 20 o una rigiocata non deve
+trovarsi l'app che dice no. Il limite lo dice la riga sotto le caselle, non un
+blocco.
+
+Lo stato del passo tiene **stringhe** e non numeri: mentre si digita una casella
+può essere vuota, e `Number("")` darebbe 0 sotto le dita di chi sta ancora
+scrivendo. La conversione avviene una volta sola, nell'azione, con `int` e `clamp`
+di `parse.ts` — già coperti dai loro check, quindi niente validazione nuova da
+scrivere.
+
+Restano i punteggi **base**: i tre punti dell'origine si sommano al passo dopo. È
+il motivo per cui i punteggi vengono prima del background.
+
+## 3-bis. Quello che l'array standard era (storico)
 
 15, 14, 13, 12, 10, 8, ognuno assegnato una volta sola. Sei select, uno per
 caratteristica, ognuno con i sei valori.

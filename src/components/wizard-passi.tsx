@@ -9,7 +9,7 @@ import {
   salvaPassoPunteggi,
   salvaPassoSpecie,
 } from "@/app/actions";
-import { ElencoManuale, Field, inputClass } from "@/components/ui";
+import { ElencoManuale, Field, inputClass, numClass } from "@/components/ui";
 import { useTestoSrd } from "@/components/use-testo-srd";
 import { classInfo, type Character } from "@/game/character.ts";
 import {
@@ -22,12 +22,6 @@ import {
   type Ability,
   type ClassId,
 } from "@/game/data.ts";
-import {
-  ARRAY_STANDARD,
-  arrayStandardError,
-  valoriLiberi,
-  type Assegnazione,
-} from "@/game/array-standard.ts";
 import { backgroundOf, classFeatures, speciesTraits } from "@/game/manual.ts";
 import { abilityScore, armorClass, maxHp, totalLevel } from "@/game/rules.ts";
 import { ULTIMO } from "@/components/wizard";
@@ -256,13 +250,16 @@ export function PassoClasse({ id, c }: { id: string; c: Character }) {
 // --- Passo 3: punteggi ----------------------------------------------------
 
 export function PassoPunteggi({ id, c }: { id: string; c: Character }) {
-  const [assegnazione, setAssegnazione] = useState<Assegnazione>({});
-  const [usaArray, setUsaArray] = useState(false);
+  // Stringhe e non numeri: mentre si digita una casella può essere vuota, e un
+  // `Number("")` darebbe 0 sotto le dita di chi sta ancora scrivendo.
+  const [punteggi, setPunteggi] = useState<Record<Ability, string>>(
+    () =>
+      Object.fromEntries(ABILITIES.map((ab) => [ab, String(c.abilities[ab])])) as Record<
+        Ability,
+        string
+      >,
+  );
   const { errore, inCorso, vai } = usePasso(id, 3);
-
-  const problema = arrayStandardError(assegnazione);
-  const liberi = valoriLiberi(assegnazione);
-  const iniziato = Object.keys(assegnazione).length > 0;
 
   const info = classInfo(c.classes[0] ?? { classId: "guerriero", level: 1 });
 
@@ -282,99 +279,51 @@ export function PassoPunteggi({ id, c }: { id: string; c: Character }) {
     if (ab === "cos") parti.push("punti ferita");
     if (ab === "des") parti.push("CA e iniziativa");
     const n = Object.values(SKILLS).filter((s) => s.ability === ab).length;
-    if (n > 0) parti.push(`${n} abilità`);
+    if (n > 0) parti.push(n + " abilità");
     return parti.join(" · ");
   };
 
   return (
     <>
       <p className="max-w-[60ch] font-prose text-[1.0625rem] leading-relaxed">
-        Questi sono i punteggi che il personaggio ha adesso. Puoi lasciarli come sono e andare
-        avanti, oppure assegnare l&apos;array standard del manuale.
+        Scrivi i sei valori come sono usciti dai dadi sul tavolo. Sono i punteggi{" "}
+        <strong>base</strong>: i tre punti dell&apos;origine si sommano al passo dopo, quindi qui
+        non vanno già contati.
       </p>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {ABILITIES.map((ab) => (
-          <div key={ab} className="border-b border-rule py-2">
-            <span className="label-caps">{ABILITY_LABEL[ab]}</span>
-            <p className="num text-[1.5rem] leading-none font-bold tabular-nums">
-              {usaArray ? (assegnazione[ab] ?? "—") : c.abilities[ab]}
-            </p>
+          <div key={ab} className="border-b border-rule pb-2">
+            <Field label={ABILITY_LABEL[ab]} htmlFor={"car." + ab}>
+              <input
+                id={"car." + ab}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={30}
+                value={punteggi[ab]}
+                onChange={(e) => setPunteggi({ ...punteggi, [ab]: e.target.value })}
+                className={numClass}
+              />
+            </Field>
+            {/* Sotto la casella e non dentro un tooltip: mentre scrivi il numero
+                serve sapere se quella caratteristica conta per te. */}
             <p className="mt-1 text-[0.75rem] text-ink-muted">{rilevanza(ab)}</p>
           </div>
         ))}
       </div>
 
-      {usaArray ? (
-        <div className="mt-4 flex flex-col gap-3 rounded-md bg-paper-sunken p-3">
-          <p className="label-caps">
-            {liberi.length > 0 ? `restano da assegnare: ${liberi.join(", ")}` : "tutti assegnati"}
-          </p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {ABILITIES.map((ab) => (
-              <Field key={ab} label={ABILITY_LABEL[ab]} htmlFor={`arr.${ab}`}>
-                <select
-                  id={`arr.${ab}`}
-                  value={String(assegnazione[ab] ?? "")}
-                  onChange={(e) =>
-                    setAssegnazione({
-                      ...assegnazione,
-                      [ab]: e.target.value ? Number(e.target.value) : undefined,
-                    })
-                  }
-                  className={inputClass}
-                >
-                  <option value="">—</option>
-                  {ARRAY_STANDARD.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            ))}
-          </div>
-          {/* Tre stati, non due: un'assegnazione **vuota** è valida — il passo è
-              facoltativo — ma dire «pronto» quando non hai assegnato niente
-              sarebbe una bugia. `problema === null` non basta a distinguerli. */}
-          {problema ? (
-            <p className="text-[0.875rem] text-danger" role="alert">
-              {problema}
-            </p>
-          ) : iniziato ? (
-            <p className="text-[0.875rem] text-ink-muted">
-              Pronto: {ARRAY_STANDARD.join(", ")} assegnati.
-            </p>
-          ) : (
-            <p className="text-[0.875rem] text-ink-muted">
-              Scegli un valore per ogni caratteristica, oppure vai avanti e lasciali come sono.
-            </p>
-          )}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setUsaArray(true)}
-          className="mt-4 min-h-12 self-start rounded-md border border-rule-strong px-4 text-[0.9375rem] font-semibold hover:border-accent hover:text-accent"
-        >
-          Assegna l&apos;array standard (15, 14, 13, 12, 10, 8)
-        </button>
-      )}
+      <p className="mt-3 text-[0.8125rem] text-ink-muted">
+        Con 4d6 scartando il più basso esce da 3 a 18. L&apos;app accetta da 1 a 30: se il DM
+        concede un 20 o una rigiocata, non deve trovarsi l&apos;app che dice no.
+      </p>
 
       <Errore testo={errore} />
       <Comandi
         id={id}
         passo={3}
         inCorso={inCorso}
-        // Bloccato solo se hai iniziato ad assegnare e lasciato a metà: chi non
-        // tocca l'array passa senza problemi, coi punteggi che aveva.
-        bloccato={usaArray && iniziato && problema !== null}
-        etichetta={usaArray && iniziato ? "Salva e avanti" : "Lascia come sono"}
-        avanti={() =>
-          usaArray && iniziato
-            ? vai(() => salvaPassoPunteggi(id, assegnazione))
-            : vai(async () => ({}))
-        }
+        avanti={() => vai(() => salvaPassoPunteggi(id, punteggi))}
       />
     </>
   );

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { emptyCharacter, type Character, type Proficiency } from "@/game/character.ts";
 import {
   fromJson,
+  int,
   parseAttacks,
   parseClasses,
   parseFeatures,
@@ -55,11 +56,6 @@ import {
 } from "@/game/resources.ts";
 import { abilityMod, abilityScore, armorClass, initiative, longRest, maxHp, shortRest } from "@/game/rules.ts";
 import { cleanOriginBoosts, originBoostsError, type OriginBoosts } from "@/game/manual.ts";
-import {
-  arrayStandardError,
-  punteggiBase,
-  type Assegnazione,
-} from "@/game/array-standard.ts";
 import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
 import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
@@ -157,19 +153,24 @@ export async function salvaPassoClasse(id: string, classId: string) {
 }
 
 /**
- * Passo 3. Scrive i punteggi **base**: i tre punti del background arrivano al
- * passo dopo e vivono in `originBoosts`.
+ * Passo 3. I punteggi come sono usciti dai dadi sul tavolo.
  *
- * Un'assegnazione incompleta non passa: mezza assegnazione nella scheda darebbe
- * caratteristiche a caso. Chi ha punteggi tirati a mano salta il passo e questa
- * azione non viene chiamata affatto.
+ * Sei numeri liberi e non un array da distribuire: al tavolo si tira, e quello
+ * che esce si scrive. Stesso intervallo del form di modifica (1-30) invece di
+ * stringere a 3-18: un DM che concede un 20 o una rigiocata non deve trovarsi
+ * l'app che dice no.
+ *
+ * Sono i punteggi **base**: i tre punti del background arrivano al passo dopo e
+ * vivono in `originBoosts`, così cambiare origine non costringe a rifare i conti.
  */
-export async function salvaPassoPunteggi(id: string, assegnazione: Assegnazione) {
-  const base = punteggiBase(assegnazione);
-  if (!base) {
-    return { errore: arrayStandardError(assegnazione) ?? "Assegna tutte le caratteristiche." };
-  }
-  await mutateCharacter(id, (c) => ({ ...c, abilities: base }));
+export async function salvaPassoPunteggi(id: string, punteggi: Record<string, unknown>) {
+  // `int` e `clamp` di parse.ts: un valore non numerico diventa il ripiego invece
+  // di finire NaN nella scheda.
+  const abilities = Object.fromEntries(
+    ABILITIES.map((a) => [a, clamp(int(punteggi[a], 10), 1, 30)]),
+  ) as Character["abilities"];
+
+  await mutateCharacter(id, (c) => ({ ...c, abilities }));
   return {};
 }
 
