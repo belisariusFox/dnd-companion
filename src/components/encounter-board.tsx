@@ -19,7 +19,24 @@ import { activeCombatant, type Encounter } from "@/game/encounter.ts";
  * giocatori restano i numeri, al DM i comandi. Chi è di turno si riconosce dalla
  * barra piena **e** dal nome in grassetto, non dal solo colore.
  */
-export function EncounterBoard({ e, canControl }: { e: Encounter; canControl: boolean }) {
+export function EncounterBoard({
+  e,
+  canControl,
+  pf,
+}: {
+  e: Encounter;
+  canControl: boolean;
+  /**
+   * Punti ferita per `characterId`, letti dalle schede sulla pagina.
+   *
+   * Non stanno in `Combatant` di proposito: cambiano durante lo scontro, e una
+   * copia dentro `encounters` sarebbe una seconda verità che diverge dalla
+   * scheda al primo colpo incassato. La mappa può non avere una voce — a un
+   * giocatore la RLS non dà i PF dei mostri — e in quel caso la riga non li
+   * mostra, che è la regola voluta.
+   */
+  pf: Map<string, { hp: number; maxHp: number }>;
+}) {
   const [inCorso, startTransition] = useTransition();
   const attivo = activeCombatant(e);
   const iniziato = e.turn >= 0;
@@ -71,7 +88,15 @@ export function EncounterBoard({ e, canControl }: { e: Encounter; canControl: bo
                 <span className="label-caps">
                   {c.kind === "png" ? "PNG" : "PG"}
                   {c.ac !== undefined ? ` · CA ${c.ac}` : ""}
-                  {c.maxHp !== undefined ? ` · PF ${c.hp ?? 0}/${c.maxHp}` : ""}
+                  {/* Due sorgenti perché sono due cose diverse: un mostro
+                      improvvisato porta i suoi PF dentro lo scontro, una scheda
+                      li tiene nella scheda e li cambia mentre si gioca. */}
+                  {(() => {
+                    const scheda = c.characterId ? pf.get(c.characterId) : undefined;
+                    if (scheda) return ` · PF ${scheda.hp}/${scheda.maxHp}`;
+                    if (c.maxHp !== undefined) return ` · PF ${c.hp ?? 0}/${c.maxHp}`;
+                    return "";
+                  })()}
                 </span>
               </span>
 

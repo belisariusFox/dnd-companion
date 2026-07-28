@@ -13,6 +13,7 @@ import {
   originBoostsError,
   speciesGroup,
   speciesTraits,
+  chiavePerEtichetta,
 } from "./manual.ts";
 import { abilityScore, saveBonus, skillBonus } from "./rules.ts";
 import { SRD_TEXT } from "./srd-text.generated.ts";
@@ -227,5 +228,27 @@ assert.deepEqual(origineAccolito.skills, ["intuizione", "religione"]);
 assert.equal(origineAccolito.abilities.length, 3, "tre caratteristiche per i punti d'origine");
 assert.equal(origineAccolito.label, "Accolito", "l'etichetta la mette backgroundOf");
 assert.equal(backgroundOf("astronauta"), null);
+
+// --- Etichetta → chiave ---------------------------------------------------
+
+// La stessa risoluzione era scritta tre volte con due regole diverse: qui
+// tollerante, nel form e nel wizard con un `===` esatto. Una scheda salvata
+// «dragonide» vedeva il pannello «Dal manuale» trovare i tratti e i select
+// ripartire da «— scegli —».
+assert.equal(chiavePerEtichetta(SPECIES, "Dragonide"), "dragonide", "l'etichetta esatta");
+assert.equal(chiavePerEtichetta(SPECIES, "dragonide"), "dragonide", "minuscolo");
+assert.equal(chiavePerEtichetta(SPECIES, "DRAGONIDE"), "dragonide", "maiuscolo");
+assert.equal(chiavePerEtichetta(SPECIES, "  Dragonide  "), "dragonide", "spazi ai bordi");
+assert.equal(chiavePerEtichetta(BACKGROUNDS, " accolito"), "accolito");
+
+assert.equal(chiavePerEtichetta(SPECIES, "Mezzelfo"), "", "specie che non esiste: vuoto");
+assert.equal(chiavePerEtichetta(SPECIES, undefined), "", "assente: vuoto");
+assert.equal(chiavePerEtichetta(SPECIES, ""), "", "vuota: vuoto");
+assert.equal(chiavePerEtichetta(SPECIES, "   "), "", "solo spazi: vuoto");
+
+// E le funzioni che ci si appoggiano tollerano lo stesso: è il punto, non un
+// effetto collaterale.
+assert.ok(speciesGroup(make({ species: "dragonide" })), "il gruppo si trova col minuscolo");
+assert.ok(backgroundGrants(make({ background: "  Accolito " })), "e così il background");
 
 console.log("✓ dati di manuale ok");
