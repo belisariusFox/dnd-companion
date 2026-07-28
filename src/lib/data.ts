@@ -97,6 +97,33 @@ export const activeEncounter = cache(async (): Promise<Encounter | null> => {
   return { ...data, combatants: parseCombatants(data.combatants) };
 });
 
+/** Un PNG come lo vede il party: cinque campi, non una scheda. */
+export type PngRivelato = {
+  id: string;
+  name: string;
+  species: string | null;
+  portrait: string | null;
+  note_dm: string | null;
+};
+
+/**
+ * I PNG che il DM ha rivelato, per la pagina `/incontrati`.
+ *
+ * Passa dalla funzione `png_rivelati()` e non da una `select`: la riga di un PNG
+ * è invisibile ai giocatori e resta tale. Quella funzione è `security definer` ed
+ * elenca a mano le cinque colonne che possono uscire — PF, CA e attacchi non ci
+ * sono perché non sono nominati.
+ *
+ * Non passa da `hydrateCharacter`: non è una scheda.
+ */
+export const listPngRivelati = cache(async (): Promise<PngRivelato[]> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc("png_rivelati");
+
+  if (error) throw new Error(`Lettura PNG rivelati fallita: ${error.message}`);
+  return (data ?? []) as PngRivelato[];
+});
+
 export const getCharacter = cache(async (id: string): Promise<CharacterRow | null> => {
   const supabase = await supabaseServer();
   const { data, error } = await supabase

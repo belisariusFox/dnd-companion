@@ -30,7 +30,7 @@ export default async function ModificaPage({ params }: { params: Promise<{ id: s
         </p>
       </header>
 
-      <SheetForm id={row.id} c={row.data} />
+      <SheetForm id={row.id} c={row.data} kind={row.kind} />
 
       {/* Chi può modificare può anche cancellare: il proprietario il proprio PG, il
           DM tutti. È la stessa regola della RLS, che già lo permetteva — prima era

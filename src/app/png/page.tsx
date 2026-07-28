@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { creaPng } from "@/app/actions";
 import { CreaPersonaggio } from "@/components/create-character";
-import { Narrativo } from "@/components/png-narrativo";
+import { Narrativo, Rivelato } from "@/components/png-narrativo";
 import { Avatar } from "@/components/ui";
 import { classInfo } from "@/game/character.ts";
 import { totalLevel } from "@/game/rules.ts";
@@ -58,7 +58,7 @@ export default async function PngPage() {
             return (
               <li
                 key={row.id}
-                className="flex min-h-14 items-center gap-3 border-b border-rule py-3"
+                className="flex min-h-14 flex-wrap items-center gap-2 border-b border-rule py-3"
               >
                 <Link
                   href={`/scheda/${row.id}`}
@@ -73,6 +73,7 @@ export default async function PngPage() {
                   </span>
                 </Link>
 
+                <Rivelato id={row.id} attivo={c.revealed ?? false} />
                 <Narrativo id={row.id} c={c} />
               </li>
             );

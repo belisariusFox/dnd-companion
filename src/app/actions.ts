@@ -171,6 +171,19 @@ export async function impostaNarrativo(id: string, value: boolean) {
   revalidatePath("/png");
 }
 
+/**
+ * Rivela un PNG al party: da qui in poi compare in `/incontrati`.
+ *
+ * Non allarga niente lato permessi — la riga resta invisibile ai giocatori. È la
+ * funzione `png_rivelati()` a leggere questo campo e a far uscire cinque colonne
+ * e non la scheda.
+ */
+export async function impostaRivelato(id: string, value: boolean) {
+  await mutateCharacter(id, (c) => ({ ...c, revealed: value }));
+  revalidatePath("/png");
+  revalidatePath("/incontrati");
+}
+
 // --- Wizard di creazione, un'azione per passo -----------------------------
 //
 // Ogni passo salva appena lo si lascia, così ricaricare non perde niente e non
@@ -417,6 +430,10 @@ export async function salvaModifiche(
     backstory: text(formData, "storia") || undefined,
     allies: text(formData, "alleati") || undefined,
     notes: text(formData, "note") || undefined,
+    // Il campo compare solo per i PNG, quindi su un PG `text` torna vuoto e
+    // `previous.publicNotes` tiene: salvare una scheda di giocatore non cancella
+    // le note pubbliche di nessuno.
+    publicNotes: text(formData, "notePubbliche") || previous.publicNotes,
   };
 
   // La regola dei punti dell'origine si controlla sulla scheda come sarà
