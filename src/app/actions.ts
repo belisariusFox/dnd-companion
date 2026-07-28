@@ -126,6 +126,51 @@ export async function creaPersonaggio(formData: FormData) {
   redirect(`/scheda/${data.id}/crea?passo=1`);
 }
 
+/**
+ * Un PNG: il capitano dei banditi, l'oste. Sopravvive allo scontro, al contrario
+ * del mostro improvvisato che vive dentro `encounters.combatants`.
+ *
+ * Il controllo che solo il DM possa farlo **non è qui**: `characters_insert`
+ * richiede già `kind = 'pg' or public.is_dm()`, quindi un giocatore che chiamasse
+ * questa azione verrebbe respinto dal database. Duplicare la regola in un `if`
+ * significherebbe avere due posti che possono divergere.
+ *
+ * Va alla scheda e non alla guida: un PG nuovo ha bisogno di specie, classe e
+ * punteggi, un oste no. Per i PNG che le statistiche ce l'hanno resta «Guidami».
+ */
+export async function creaPng(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim() || "Nuovo PNG";
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const base = { ...emptyCharacter(crypto.randomUUID(), name), name };
+  const character: Character = { ...base, hp: { ...base.hp, current: maxHp(base).value } };
+  const { data, error } = await supabase
+    .from("characters")
+    .insert({ owner_id: user.id, name, data: character, kind: "png" })
+    .select("id")
+    .single();
+
+  if (error) throw new Error(`Creazione fallita: ${error.message}`);
+  revalidatePath("/png");
+  redirect(`/scheda/${data.id}`);
+}
+
+/**
+ * PNG narrativo: cambia solo come lo elenca /png, non la scheda.
+ *
+ * Sta sulla riga della lista e non nel form di modifica perché è l'unico posto
+ * dove la distinzione si vede, e perché `SheetForm` serve anche i PG e non ha
+ * motivo di conoscere il `kind`.
+ */
+export async function impostaNarrativo(id: string, value: boolean) {
+  await mutateCharacter(id, (c) => ({ ...c, narrative: value }));
+  revalidatePath("/png");
+}
+
 // --- Wizard di creazione, un'azione per passo -----------------------------
 //
 // Ogni passo salva appena lo si lascia, così ricaricare non perde niente e non

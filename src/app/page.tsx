@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { esci } from "@/app/actions";
+import { creaPersonaggio, esci } from "@/app/actions";
 import { CreaPersonaggio } from "@/components/create-character";
 import { RiposoParty } from "@/components/party-rest";
 import { Realtime } from "@/components/realtime";
@@ -46,6 +46,16 @@ export default async function PartyPage() {
           >
             Manuali
           </Link>
+          {/* Solo al DM: la pagina rimanda comunque i giocatori al party, ma un
+              link che porta a un rimbalzo è un link che non va mostrato. */}
+          {isDm ? (
+            <Link
+              href="/png"
+              className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+            >
+              PNG
+            </Link>
+          ) : null}
           {/* Il recupero di fine sessione su sei schede, in un colpo solo. */}
           {isDm && characters.length > 0 ? <RiposoParty /> : null}
           <form action={esci}>
@@ -160,7 +170,7 @@ export default async function PartyPage() {
         </ul>
       )}
 
-      <CreaPersonaggio />
+      <CreaPersonaggio action={creaPersonaggio} />
     </main>
   );
 }
