@@ -238,6 +238,18 @@ export type Character = {
    * un d20. Niente contatore: la regola non permette di accumularne due.
    */
   heroicInspiration?: boolean;
+  /**
+   * PNG senza ruolo in combattimento: l'oste, il committente.
+   *
+   * Serve perché la distinzione **non è derivabile**: ogni personaggio ha classi,
+   * punteggi e PF, e un PNG appena creato ha Guerriero 1, tutti 10 e i suoi PF
+   * calcolati. Non c'è modo onesto di distinguere l'oste dal capitano dei banditi
+   * guardando i numeri.
+   *
+   * Cambia solo come lo elenca /png: la scheda resta quella, e i numeri ci sono
+   * comunque — se qualcuno prende a pugni l'oste, quelli sono.
+   */
+  narrative?: boolean;
 
   baseSpeed: number;
 

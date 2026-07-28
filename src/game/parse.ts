@@ -244,6 +244,9 @@ export function hydrateCharacter(raw: unknown, id: string, name = "Senza nome"):
     // Riga esplicita e non lasciata allo spread `...c`: è l'unico punto dove il
     // percorso viene controllato prima di finire in un <img>.
     portrait: portraitPath(c.portrait),
+    // `bool` accetta solo `true`: un "si" o un 1 arrivati dal database diventano
+    // falso invece di essere creduti.
+    narrative: bool(c.narrative),
     saves: { ...base.saves, ...oggetto(c.saves, {}) },
     skills: oggetto(c.skills, {}),
     hp: { ...base.hp, ...oggetto(c.hp, {}) },

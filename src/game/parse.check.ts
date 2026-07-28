@@ -240,4 +240,17 @@ assert.equal(hydrateCharacter({ portrait: "https://tracker.example/x.webp" }, "i
 assert.equal(hydrateCharacter({ portrait: RITRATTO_OK }, "id-4").portrait, RITRATTO_OK);
 assert.equal(hydrateCharacter({}, "id-4").portrait, null, "assente = niente ritratto, non undefined");
 
+// --- PNG narrativo --------------------------------------------------------
+
+// Arriva da jsonb non fidato come tutto il resto.
+assert.equal(hydrateCharacter({ narrative: true }, "id-png").narrative, true);
+assert.equal(hydrateCharacter({ narrative: false }, "id-png").narrative, false);
+assert.equal(hydrateCharacter({}, "id-png").narrative, false, "assente = non narrativo");
+
+// `bool` accetta solo `true`: niente stringhe truthy credute per sbaglio.
+assert.equal(hydrateCharacter({ narrative: "si" }, "id-png").narrative, false);
+assert.equal(hydrateCharacter({ narrative: 1 }, "id-png").narrative, false);
+assert.equal(hydrateCharacter({ narrative: {} }, "id-png").narrative, false);
+assert.equal(hydrateCharacter({ narrative: null }, "id-png").narrative, false);
+
 console.log("✓ validatori ok");
