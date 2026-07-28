@@ -41,6 +41,20 @@ export type SkillId = keyof typeof SKILLS;
 /** Progressione lanciatore ai fini degli slot: piena, metà, un terzo (sottoclasse), patto. */
 export type CasterKind = "full" | "half" | "third" | "pact" | "none";
 
+/**
+ * Le progressioni da lanciatore in italiano: `caster` è una chiave, non testo da
+ * mostrare. Sta qui accanto al tipo che etichetta, e non nei componenti, perché
+ * la usano sia il pannello della classe nel form sia quello del wizard — e prima
+ * era copiata in entrambi.
+ */
+export const CASTER_LABEL: Record<CasterKind, string> = {
+  none: "non incantatore",
+  full: "incantatore pieno",
+  half: "mezzo incantatore",
+  third: "incantatore di un terzo",
+  pact: "Magia del Patto",
+};
+
 export const CLASSES = {
   barbaro: {
     label: "Barbaro",
