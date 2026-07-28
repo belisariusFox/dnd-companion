@@ -58,9 +58,17 @@ type ApiFeature = { key: string; name: string; desc: string; gained_at: GainedAt
 type ApiClass = { key: string; name: string; subclass_of: unknown; features: ApiFeature[] };
 type ApiTrait = { name: string; desc: string; type: string | null; order: number };
 type ApiSpecies = { key: string; name: string; traits: ApiTrait[] };
+type ApiCreature = {
+  key: string;
+  name: string;
+  armor_class: number;
+  hit_points: number;
+  challenge_rating: number;
+  initiative_bonus: number | null;
+};
 
-async function scarica<T>(percorso: string): Promise<T[]> {
-  const url = `${API}/${percorso}/?document__key=${DOC}&limit=100`;
+async function scarica<T>(percorso: string, limite = 100): Promise<T[]> {
+  const url = `${API}/${percorso}/?document__key=${DOC}&limit=${limite}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url} → ${res.status}`);
 
@@ -183,6 +191,51 @@ for (const [id, srd] of Object.entries(SPECIE)) {
   specie[id] = { tratti, taglia, velocita };
 }
 
+// --- Creature -------------------------------------------------------------
+
+// Solo i numeri che servono a metterle nello scontro. Azioni, resistenze e tiri
+// salvezza sarebbero altri 1300 KB e non avrebbero dove stare: `Combatant` tiene
+// nome, iniziativa, PF e CA, e allargarlo è un'altra spec. Per «cosa fa» c'è il
+// link a Open5e che wikiUrl produce già per i mostri.
+const creature: {
+  key: string;
+  name: string;
+  ac: number;
+  hp: number;
+  cr: number;
+  init: number;
+}[] = [];
+
+// 331 creature: senza alzare il limite `scarica` ne prenderebbe 100 e il
+// controllo su `next` fermerebbe tutto — giusto, ma meglio chiederne abbastanza.
+for (const c of await scarica<ApiCreature>("creatures", 500)) {
+  if (!c.name?.trim()) throw new Error(`creatura senza nome (${c.key})`);
+  if (!Number.isFinite(c.armor_class)) throw new Error(`${c.key}: armor_class non numerica`);
+  if (!Number.isFinite(c.hit_points)) throw new Error(`${c.key}: hit_points non numerici`);
+  if (!Number.isFinite(c.challenge_rating)) {
+    throw new Error(`${c.key}: challenge_rating non numerico`);
+  }
+  // Una creatura con CA o PF a zero nello scontro è peggio di una assente: non si
+  // capirebbe se è un dato mancante o un mostro di carta.
+  if (c.armor_class <= 0 || c.hit_points <= 0) {
+    throw new Error(`${c.key}: CA ${c.armor_class}, PF ${c.hit_points} — numeri non usabili`);
+  }
+
+  creature.push({
+    key: c.key,
+    name: c.name.trim(),
+    ac: c.armor_class,
+    hp: c.hit_points,
+    cr: c.challenge_rating,
+    // `initiative_bonus` può mancare: zero è un ripiego onesto, e il DM lo corregge
+    // dal tabellone come già fa per gli altri.
+    init: Number.isFinite(c.initiative_bonus) ? (c.initiative_bonus as number) : 0,
+  });
+}
+
+if (creature.length === 0) throw new Error("nessuna creatura estratta");
+creature.sort((a, b) => a.name.localeCompare(b.name, "en"));
+
 // --- Scrittura ------------------------------------------------------------
 
 const j = (s: string) => JSON.stringify(s);
@@ -261,6 +314,37 @@ ${Object.entries(testo)
   "utf8",
 );
 
+writeFileSync(
+  "src/game/bestiario.generated.ts",
+  `${CREDITI}
+
+/**
+ * Le creature dell'SRD, coi soli numeri che servono a metterle in uno scontro.
+ *
+ * \`key\` è quella di Open5e: serve a costruire il link al blocco completo, e a
+ * ritrovare la creatura se un giorno si vorranno anche azioni e resistenze.
+ * \`cr\` è il grado di sfida come numero — 0.125 è 1/8 — e va formattato prima di
+ * mostrarlo: ci pensa gradoSfida() in src/game/bestiario.ts.
+ */
+export const CREATURE: readonly {
+  readonly key: string;
+  readonly name: string;
+  readonly ac: number;
+  readonly hp: number;
+  readonly cr: number;
+  readonly init: number;
+}[] = [
+${creature
+  .map(
+    (c) =>
+      `  { key: ${j(c.key)}, name: ${j(c.name)}, ac: ${c.ac}, hp: ${c.hp}, cr: ${c.cr}, init: ${c.init} },`,
+  )
+  .join("\n")}
+];
+`,
+  "utf8",
+);
+
 const voci = Object.values(classi).reduce((n, v) => n + v.length, 0);
 const tratti = Object.values(specie).reduce((n, s) => n + s.tratti.length, 0);
 const kbTesto = (Buffer.byteLength(JSON.stringify(testo), "utf8") / 1024).toFixed(1);
@@ -269,3 +353,8 @@ console.log("scritti src/game/srd-data.generated.ts e srd-text.generated.ts");
 console.log(`  ${Object.keys(classi).length} classi, ${voci} voci di privilegio`);
 console.log(`  ${Object.keys(specie).length} specie, ${tratti} tratti`);
 console.log(`  SRD_TEXT: ${Object.keys(testo).length} chiavi, ${kbTesto} KB`);
+console.log(
+  `scritto src/game/bestiario.generated.ts — ${creature.length} creature, ${(
+    Buffer.byteLength(JSON.stringify(creature), "utf8") / 1024
+  ).toFixed(1)} KB`,
+);
