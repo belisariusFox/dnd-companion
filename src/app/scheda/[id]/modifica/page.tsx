@@ -14,7 +14,11 @@ export default async function ModificaPage({ params }: { params: Promise<{ id: s
   if (member?.role !== "dm" && row.owner_id !== member?.user_id) redirect(`/scheda/${id}`);
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 pt-6 sm:px-6">
+    // `pb-28` qui e non dentro il form: la barra di salvataggio è fissa in fondo e
+    // copre tutta la pagina, quindi lo spazio lo deve riservare la pagina. Prima
+    // stava nel form, e il blocco di eliminazione — che viene dopo — finiva sotto
+    // la barra, col campo di conferma inaccessibile.
+    <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-28 sm:px-6">
       <header className="mb-6 border-b-2 border-ink pb-4">
         <Link href={`/scheda/${id}`} className="label-caps transition-colors duration-150 hover:text-accent">
           ← {row.data.name}
@@ -28,11 +32,12 @@ export default async function ModificaPage({ params }: { params: Promise<{ id: s
 
       <SheetForm id={row.id} c={row.data} />
 
-      {/* Solo al DM: la RLS lascerebbe cancellare anche al proprietario, ma una
-          scheda cancellata da un giocatore distratto è persa per tutto il tavolo. */}
-      {member?.role === "dm" ? (
-        <EliminaPersonaggio id={row.id} nome={row.data.name || row.name} />
-      ) : null}
+      {/* Chi può modificare può anche cancellare: il proprietario il proprio PG, il
+          DM tutti. È la stessa regola della RLS, che già lo permetteva — prima era
+          solo la UI a nasconderlo al giocatore.
+          Il rischio della scheda persa per distrazione lo tiene la conferma, non
+          il ruolo: va scritto il nome esatto, e lo ricontrolla anche il server. */}
+      <EliminaPersonaggio id={row.id} nome={row.data.name || row.name} />
     </main>
   );
 }
