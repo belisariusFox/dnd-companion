@@ -7,8 +7,28 @@ import { maxHp, totalLevel } from "@/game/rules.ts";
 import { activeEncounter, currentMember, listCharacters, listMonsters } from "@/lib/data";
 
 export default async function CombattimentoPage() {
-  const [member, scontro] = await Promise.all([currentMember(), activeEncounter()]);
+  // Le schede servono al tabellone: un combattente PG porta la CA, fotografata
+  // all'avvio, ma **non i punti ferita** — quelli vivono nella scheda e cambiano
+  // durante lo scontro. Prima questa pagina non le leggeva affatto, e i giocatori
+  // comparivano senza PF mentre i mostri li mostravano.
+  //
+  // Si chiedono entrambe le liste e si lascia decidere alla RLS: a un giocatore
+  // `listMonsters()` torna vuota, quindi i PF dei mostri non gli arrivano nemmeno
+  // — che è la regola voluta, ottenuta dal database invece che da un `if`.
+  const [member, scontro, pg, png] = await Promise.all([
+    currentMember(),
+    activeEncounter(),
+    listCharacters(),
+    listMonsters(),
+  ]);
   const isDm = member?.role === "dm";
+
+  const pf = new Map(
+    [...pg, ...png].map((row) => [
+      row.id,
+      { hp: row.data.hp.current, maxHp: maxHp(row.data).value },
+    ]),
+  );
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 sm:px-6">
@@ -29,7 +49,7 @@ export default async function CombattimentoPage() {
       </header>
 
       {scontro ? (
-        <EncounterBoard e={scontro} canControl={isDm} />
+        <EncounterBoard e={scontro} canControl={isDm} pf={pf} />
       ) : isDm ? (
         <NuovoScontro />
       ) : (

@@ -15,12 +15,28 @@ import { CLASS_FEATURES, SPECIES_SRD } from "./srd-data.generated.ts";
  * dai campi che ci sono già, così salire di livello aggiorna l'elenco da sé.
  */
 
-/** La scheda salva le etichette («Dragonide»), non le chiavi: serve la strada inversa. */
-const perEtichetta = (mappa: Record<string, string>): Map<string, string> =>
-  new Map(Object.entries(mappa).map(([id, label]) => [label.toLowerCase(), id]));
+/** Normalizzazione unica: minuscole e senza spazi ai bordi. */
+const etichettaNormale = (label: string) => label.trim().toLowerCase();
 
-const SPECIE_PER_ETICHETTA = perEtichetta(SPECIES);
-const BACKGROUND_PER_ETICHETTA = perEtichetta(BACKGROUNDS);
+/**
+ * Etichetta salvata nella scheda → chiave della tabella, o stringa vuota.
+ *
+ * Esiste perché la stessa risoluzione era scritta **tre volte con due regole
+ * diverse**: qui dentro tollerante alle maiuscole, e in `sheet-form.tsx` e
+ * `wizard-passi.tsx` con un `===` esatto (la seconda una copia della prima con un
+ * altro nome). Una scheda con la specie salvata «dragonide» o «Dragonide » vedeva
+ * il pannello «Dal manuale» trovare i tratti e i select del form e del wizard
+ * ripartire da «— scegli —».
+ *
+ * Tollerante di proposito, e non «corretto» stringendo tutti a `===`: le
+ * etichette nel database sono state scritte in mesi diversi, e una scheda che
+ * funziona non deve smettere perché qualcuno ha battuto uno spazio di troppo.
+ */
+export function chiavePerEtichetta(tabella: Record<string, string>, label?: string): string {
+  if (!label?.trim()) return "";
+  const q = etichettaNormale(label);
+  return Object.entries(tabella).find(([, v]) => etichettaNormale(v) === q)?.[0] ?? "";
+}
 
 /**
  * Una voce da mostrare: un nome, il livello quando ce l'ha, e la chiave del testo
@@ -102,8 +118,7 @@ export function classGroups(c: Character): ManualGroup[] {
 /** Tratti della specie: nessun livello, li hai dal primo. */
 export function speciesGroup(c: Character): ManualGroup | null {
   if (!c.species) return null;
-  const id = SPECIE_PER_ETICHETTA.get(c.species.toLowerCase());
-  const dati = id ? speciesTraits(id) : null;
+  const dati = speciesTraits(chiavePerEtichetta(SPECIES, c.species));
   if (!dati) return null;
 
   return { source: c.species, term: c.species, items: dati.tratti };
@@ -126,8 +141,7 @@ export type BackgroundGrants = {
  */
 export function backgroundGrants(c: Character): BackgroundGrants | null {
   if (!c.background) return null;
-  const id = BACKGROUND_PER_ETICHETTA.get(c.background.toLowerCase());
-  return id ? backgroundOf(id) : null;
+  return backgroundOf(chiavePerEtichetta(BACKGROUNDS, c.background));
 }
 
 /** Cosa dà un background, per chiave. L'etichetta la risolve da BACKGROUNDS. */

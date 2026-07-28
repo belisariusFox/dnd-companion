@@ -36,16 +36,12 @@ import type { Character } from "@/game/character.ts";
 import { acAbilities } from "@/game/rules.ts";
 import {
   backgroundOf,
+  chiavePerEtichetta,
   originBoostsError,
   speciesTraits,
   type OriginBoosts,
 } from "@/game/manual.ts";
 import { BACKGROUND_GRANTS } from "@/game/manual-data.generated.ts";
-
-/** Le specie e i background sono salvati come etichetta: qui serve la chiave per il select. */
-function keyOf(table: Record<string, string>, label?: string) {
-  return Object.entries(table).find(([, v]) => v === label)?.[0] ?? "";
-}
 
 export function SheetForm({ id, c }: { id: string; c: Character }) {
   const [stato, azione, inCorso] = useActionState<StatoSalvataggio, FormData>(
@@ -59,11 +55,11 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
 
   // Il background sta in stato perché i punti dell'origine dipendono da lui:
   // cambiandolo, cambiano le tre caratteristiche su cui si possono mettere.
-  const [background, setBackground] = useState(keyOf(BACKGROUNDS, c.background));
+  const [background, setBackground] = useState(chiavePerEtichetta(BACKGROUNDS, c.background));
   const [punti, setPunti] = useState<OriginBoosts>(c.originBoosts ?? {});
   // La specie in stato per la stessa ragione: il pannello dei tratti deve
   // aggiornarsi mentre la si sceglie, non dopo il salvataggio.
-  const [specie, setSpecie] = useState(keyOf(SPECIES, c.species));
+  const [specie, setSpecie] = useState(chiavePerEtichetta(SPECIES, c.species));
 
   const origine = background ? BACKGROUND_GRANTS[background] : undefined;
   const origineLabel = BACKGROUNDS[background as keyof typeof BACKGROUNDS] ?? "Il background";

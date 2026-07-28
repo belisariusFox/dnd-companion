@@ -29,7 +29,12 @@ import {
   type Ability,
   type ClassId,
 } from "@/game/data.ts";
-import { backgroundOf, classFeatures, speciesTraits } from "@/game/manual.ts";
+import {
+  backgroundOf,
+  chiavePerEtichetta,
+  classFeatures,
+  speciesTraits,
+} from "@/game/manual.ts";
 import { abilityScore, armorClass, maxHp, totalLevel } from "@/game/rules.ts";
 import { ULTIMO } from "@/components/wizard";
 
@@ -109,15 +114,10 @@ function Errore({ testo }: { testo: string | null }) {
   );
 }
 
-/** Chiave dell'etichetta salvata nella scheda: la scheda tiene «Dragonide», non «dragonide». */
-function chiaveDa(tabella: Record<string, string>, label?: string) {
-  return Object.entries(tabella).find(([, v]) => v === label)?.[0] ?? "";
-}
-
 // --- Passo 1: specie ------------------------------------------------------
 
 export function PassoSpecie({ id, c }: { id: string; c: Character }) {
-  const [specie, setSpecie] = useState(chiaveDa(SPECIES, c.species));
+  const [specie, setSpecie] = useState(chiavePerEtichetta(SPECIES, c.species));
   const { errore, inCorso, vai } = usePasso(id, 1);
   const testo = useTestoSrd();
   const dati = specie ? speciesTraits(specie) : null;
@@ -361,7 +361,7 @@ export function PassoPunteggi({ id, c }: { id: string; c: Character }) {
 // --- Passo 4: origine -----------------------------------------------------
 
 export function PassoOrigine({ id, c }: { id: string; c: Character }) {
-  const [background, setBackground] = useState(chiaveDa(BACKGROUNDS, c.background));
+  const [background, setBackground] = useState(chiavePerEtichetta(BACKGROUNDS, c.background));
   const [punti, setPunti] = useState(c.originBoosts ?? {});
   const { errore, inCorso, vai } = usePasso(id, 4);
 
