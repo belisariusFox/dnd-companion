@@ -73,7 +73,11 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
   const erroreOrigine = originBoostsError({ ...c, background: origineLabel }, punti);
 
   return (
-    <form action={azione} className="flex flex-col gap-8 pb-28">
+    // Lo spazio per la barra fissa lo riserva la **pagina**, non questo form: la
+    // barra copre tutto il fondo, e un `pb` qui dentro lascerebbe sotto di lei
+    // qualunque cosa venga renderizzata dopo il form — come il blocco di
+    // eliminazione, che infatti ci finiva.
+    <form action={azione} className="flex flex-col gap-8">
       <Section title="Identità">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nome" htmlFor="nome">
