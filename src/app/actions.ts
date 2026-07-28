@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { emptyCharacter, type Character, type Proficiency } from "@/game/character.ts";
+import {
+  emptyCharacter,
+  type Character,
+  type CustomClass,
+  type Proficiency,
+} from "@/game/character.ts";
 import {
   fromJson,
   int,
@@ -140,13 +145,35 @@ export async function salvaPassoSpecie(id: string, speciesId: string) {
  * facile — riscrivere `classes: [{ classId, level: 1 }]` — lo azzererebbe in
  * silenzio.
  */
-export async function salvaPassoClasse(id: string, classId: string) {
-  if (!(classId in CLASSES)) return { errore: "Classe sconosciuta." };
+export async function salvaPassoClasse(
+  id: string,
+  classId: string,
+  custom: CustomClass | null,
+) {
+  // Una classe fuori manuale non sta in CLASSES, e porta i suoi numeri con sé:
+  // rifiutarla era ciò che rendeva la guida un vicolo cieco per chi gioca il
+  // Pugilist. Passa se è ufficiale **oppure** se arriva con dei numeri validi.
+  const ufficiale = classId in CLASSES;
+  const suoi = custom ? parseClasses([{ classId, level: 1, custom }])[0]?.custom : undefined;
+  if (!ufficiale && !suoi) return { errore: "Classe sconosciuta, o senza i suoi numeri." };
+
   await mutateCharacter(id, (c) => {
     const [prima, ...resto] = c.classes;
     return {
       ...c,
-      classes: [{ ...prima, classId, level: prima?.level ?? 1, custom: undefined }, ...resto],
+      classes: [
+        {
+          ...prima,
+          classId,
+          level: prima?.level ?? 1,
+          // `custom` si azzera **solo** passando a una classe ufficiale. Prima lo
+          // azzerava sempre, e chi aveva una classe di terze parti si vedeva
+          // cancellare dado vita, tiri salvezza e progressione da incantatore —
+          // cioè i numeri da cui dipendono PF, TS e slot.
+          custom: ufficiale ? undefined : suoi,
+        },
+        ...resto,
+      ],
     };
   });
   return {};

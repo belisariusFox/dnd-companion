@@ -10,8 +10,14 @@ import {
   salvaPassoSpecie,
 } from "@/app/actions";
 import { ElencoManuale, Field, inputClass, numClass } from "@/components/ui";
+import {
+  CLASSE_VUOTA,
+  CUSTOM_ID,
+  CustomClassFields,
+  FUORI_MANUALE,
+} from "@/components/custom-class";
 import { useTestoSrd } from "@/components/use-testo-srd";
-import { classInfo, type Character } from "@/game/character.ts";
+import { classInfo, type Character, type CustomClass } from "@/game/character.ts";
 import {
   ABILITIES,
   ABILITY_LABEL,
@@ -19,6 +25,7 @@ import {
   CLASSES,
   SKILLS,
   SPECIES,
+  CASTER_LABEL,
   type Ability,
   type ClassId,
 } from "@/game/data.ts";
@@ -167,22 +174,23 @@ export function PassoSpecie({ id, c }: { id: string; c: Character }) {
 
 // --- Passo 2: classe ------------------------------------------------------
 
-/** Le progressioni da lanciatore, in italiano: `caster` è una chiave, non testo. */
-const INCANTATORE: Record<string, string> = {
-  none: "non incantatore",
-  full: "incantatore pieno",
-  half: "mezzo incantatore",
-  third: "incantatore di un terzo",
-  pact: "Magia del Patto",
-};
-
 export function PassoClasse({ id, c }: { id: string; c: Character }) {
   const prima = c.classes[0];
-  const [classe, setClasse] = useState(prima && prima.classId in CLASSES ? prima.classId : "");
+  const eraFuoriManuale = Boolean(prima && !(prima.classId in CLASSES));
+
+  // `FUORI_MANUALE` e non stringa vuota per chi ha già una classe di terze parti:
+  // prima il select ripartiva da «scegli», «Avanti» restava spento e la guida era
+  // un vicolo cieco. Peggio: sbloccarsi scegliendo una classe ufficiale
+  // cancellava i suoi numeri, e con loro PF, tiri salvezza e slot.
+  const [classe, setClasse] = useState(
+    eraFuoriManuale ? FUORI_MANUALE : (prima?.classId ?? ""),
+  );
+  const [custom, setCustom] = useState<CustomClass>(prima?.custom ?? CLASSE_VUOTA);
   const { errore, inCorso, vai } = usePasso(id, 2);
   const testo = useTestoSrd();
 
-  const dati = classe ? CLASSES[classe as ClassId] : undefined;
+  const fuoriManuale = classe === FUORI_MANUALE;
+  const dati = fuoriManuale ? undefined : CLASSES[classe as ClassId];
   // Il livello è quello che il personaggio ha già: il wizard gira anche su
   // schede esistenti, e l'anteprima deve mostrare i privilegi che gli spettano.
   const livello = prima?.level ?? 1;
@@ -202,17 +210,34 @@ export function PassoClasse({ id, c }: { id: string; c: Character }) {
               {CLASSES[k].label}
             </option>
           ))}
+          <option value={FUORI_MANUALE}>Fuori manuale…</option>
         </select>
       </Field>
 
-      {dati ? (
+      {fuoriManuale ? (
+        <div className="mt-4 flex flex-col gap-3">
+          <CustomClassFields custom={custom} onChange={setCustom} />
+          {/* Detto e non nascosto: per una classe che non sta nell'SRD l'app non
+              ha i privilegi, e fingere un pannello vuoto sarebbe peggio. */}
+          {/* `{" "}` esplicito dopo il <strong>: senza, JSX conta lo spazio a fine
+              riga in un modo sul server e in un altro sul client, e l'idratazione
+              falliva davvero — l'overlay lo segnalava e il paragrafo si
+              rigenerava lato client. */}
+          <p className="max-w-[60ch] text-[0.8125rem] text-ink-muted">
+            I privilegi di questa classe li scrivi dall&apos;elenco <strong>Privilegi</strong>{" "}
+            della scheda: qui l&apos;app non sa cosa ti spetta, perché una classe fuori manuale non
+            è nei dati. I numeri qui sopra invece le servono, ed entrano nei calcoli di punti
+            ferita, tiri salvezza e slot.
+          </p>
+        </div>
+      ) : dati ? (
         <div className="mt-4 flex flex-col gap-2 rounded-md bg-paper-sunken p-3">
           <p className="label-caps">
             {`d${dati.hitDie} · ${
               dati.saves.length > 0
                 ? `TS ${dati.saves.map((s) => s.toUpperCase()).join(", ")} · `
                 : ""
-            }${INCANTATORE[dati.caster]}`}
+            }${CASTER_LABEL[dati.caster]}`}
           </p>
           <ElencoManuale
             group={{
@@ -226,7 +251,7 @@ export function PassoClasse({ id, c }: { id: string; c: Character }) {
       ) : (
         <p className="mt-4 max-w-[60ch] font-prose text-[1.0625rem] leading-relaxed">
           Scegli una classe e qui sotto compaiono i privilegi che hai al livello {livello}, col
-          testo del manuale dentro ognuno.
+          testo del manuale dentro ognuno. Per una classe di terze parti c&apos;è «Fuori manuale».
         </p>
       )}
 
@@ -240,8 +265,12 @@ export function PassoClasse({ id, c }: { id: string; c: Character }) {
         id={id}
         passo={2}
         inCorso={inCorso}
-        bloccato={!classe}
-        avanti={() => vai(() => salvaPassoClasse(id, classe))}
+        // Fuori manuale basta il nome: bloccare su «una delle dodici» era ciò che
+        // rendeva la guida impraticabile a chi gioca il Pugilist.
+        bloccato={fuoriManuale ? custom.label.trim().length === 0 : !classe}
+        avanti={() =>
+          vai(() => salvaPassoClasse(id, fuoriManuale ? CUSTOM_ID : classe, fuoriManuale ? custom : null))
+        }
       />
     </>
   );

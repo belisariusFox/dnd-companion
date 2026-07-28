@@ -3,29 +3,17 @@
 import { useState } from "react";
 import { ElencoManuale, Field, inputClass, numClass } from "@/components/ui";
 import { RepeatableList } from "@/components/repeatable";
-import { useTestoSrd } from "@/components/use-testo-srd";
 import {
-  classInfo,
-  type ClassInfo,
-  type ClassLevel,
-  type CustomClass,
-} from "@/game/character.ts";
-import { ABILITIES, ABILITY_LABEL, CLASSES, type Ability, type ClassId } from "@/game/data.ts";
+  CLASSE_VUOTA,
+  CUSTOM_ID,
+  CustomClassFields,
+  FUORI_MANUALE,
+} from "@/components/custom-class";
+import { useTestoSrd } from "@/components/use-testo-srd";
+import { classInfo, type ClassInfo, type ClassLevel } from "@/game/character.ts";
+import { CASTER_LABEL, CLASSES, type ClassId } from "@/game/data.ts";
 import { classFeatures } from "@/game/manual.ts";
 
-/** Valore del select per una classe che non sta nel manuale. */
-const FUORI_MANUALE = "__custom";
-
-/** ponytail: id fisso e non uno slug del nome. `classInfo` risolve dai dati nella riga, non dall'id. */
-const CUSTOM_ID = "fuori-manuale";
-
-const VUOTA: CustomClass = {
-  label: "",
-  hitDie: 8,
-  saves: [],
-  caster: "none",
-  spellcastingAbility: null,
-};
 
 /**
  * Classi e livelli. Il totale deve aggiornarsi mentre si digita, quindi le
@@ -60,7 +48,7 @@ export function ClassRows({ classes }: { classes: ClassLevel[] }) {
                     onChange={(e) =>
                       patch(
                         e.target.value === FUORI_MANUALE
-                          ? { classId: CUSTOM_ID, custom: row.custom ?? VUOTA }
+                          ? { classId: CUSTOM_ID, custom: row.custom ?? CLASSE_VUOTA }
                           : { classId: e.target.value, custom: undefined },
                       )
                     }
@@ -98,7 +86,7 @@ export function ClassRows({ classes }: { classes: ClassLevel[] }) {
 
               {fuoriManuale ? (
                 <CustomClassFields
-                  custom={row.custom ?? VUOTA}
+                  custom={row.custom ?? CLASSE_VUOTA}
                   onChange={(custom) => patch({ custom })}
                 />
               ) : (
@@ -116,121 +104,6 @@ export function ClassRows({ classes }: { classes: ClassLevel[] }) {
   );
 }
 
-/**
- * I numeri di una classe di terze parti, non il testo dei suoi privilegi: quelli
- * vanno nell'elenco Privilegi, con il manuale sullo scaffale per il testo pieno.
- * Qui stanno solo i valori che entrano nei calcoli.
- */
-function CustomClassFields({
-  custom,
-  onChange,
-}: {
-  custom: CustomClass;
-  onChange: (c: CustomClass) => void;
-}) {
-  const toggleSave = (ab: Ability) =>
-    onChange({
-      ...custom,
-      saves: custom.saves.includes(ab)
-        ? custom.saves.filter((s) => s !== ab)
-        : [...custom.saves, ab],
-    });
-
-  return (
-    <div className="flex flex-col gap-3 rounded-md bg-paper-sunken p-3">
-      <p className="label-caps">Numeri della classe fuori manuale</p>
-
-      <div className="flex flex-wrap items-end gap-2">
-        <Field label="Nome" className="min-w-40 flex-1">
-          <input
-            value={custom.label}
-            placeholder="Pugilist"
-            onChange={(e) => onChange({ ...custom, label: e.target.value })}
-            className={inputClass}
-          />
-        </Field>
-
-        <Field label="Dado Vita" className="w-28">
-          <select
-            value={custom.hitDie}
-            onChange={(e) => onChange({ ...custom, hitDie: Number(e.target.value) })}
-            className={inputClass}
-          >
-            {[6, 8, 10, 12].map((d) => (
-              <option key={d} value={d}>
-                d{d}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field label="Incantatore" className="w-40" hint="Decide gli slot.">
-          <select
-            value={custom.caster}
-            onChange={(e) =>
-              onChange({ ...custom, caster: e.target.value as CustomClass["caster"] })
-            }
-            className={inputClass}
-          >
-            <option value="none">Nessuno</option>
-            <option value="full">Pieno</option>
-            <option value="half">Metà</option>
-            <option value="third">Un terzo</option>
-            <option value="pact">Magia del Patto</option>
-          </select>
-        </Field>
-
-        {custom.caster !== "none" ? (
-          <Field label="Attributo" className="w-40">
-            <select
-              value={custom.spellcastingAbility ?? ""}
-              onChange={(e) =>
-                onChange({
-                  ...custom,
-                  spellcastingAbility: (e.target.value || null) as Ability | null,
-                })
-              }
-              className={inputClass}
-            >
-              <option value="">—</option>
-              {ABILITIES.map((ab) => (
-                <option key={ab} value={ab}>
-                  {ABILITY_LABEL[ab]}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : null}
-      </div>
-
-      <fieldset>
-        <legend className="label-caps mb-1">Tiri salvezza competenti</legend>
-        <div className="flex flex-wrap gap-x-4">
-          {ABILITIES.map((ab) => (
-            <label key={ab} className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox"
-                checked={custom.saves.includes(ab)}
-                onChange={() => toggleSave(ab)}
-                className="size-5 accent-[var(--color-accent)]"
-              />
-              <span className="text-[0.8125rem]">{ABILITY_LABEL[ab].slice(0, 3)}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    </div>
-  );
-}
-
-/** Le progressioni da lanciatore, in italiano: `caster` è una chiave, non testo. */
-const INCANTATORE: Record<string, string> = {
-  none: "non incantatore",
-  full: "incantatore pieno",
-  half: "mezzo incantatore",
-  third: "incantatore di un terzo",
-  pact: "Magia del Patto",
-};
 
 /**
  * Cosa dà questa classe a questo livello, mentre la si scegli.
@@ -255,7 +128,7 @@ function PannelloClasse({ classId, level }: { classId: string; level: number }) 
   const numeri = [
     `d${dati.hitDie}`,
     dati.saves.length > 0 ? `TS ${dati.saves.map((s) => s.toUpperCase()).join(", ")}` : null,
-    INCANTATORE[dati.caster],
+    CASTER_LABEL[dati.caster],
   ]
     .filter(Boolean)
     .join(" · ");
