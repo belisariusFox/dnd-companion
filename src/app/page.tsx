@@ -41,6 +41,12 @@ export default async function PartyPage() {
             {diTurno ? `Turno: ${diTurno.name}` : scontro ? "Combattimento in corso" : "Combattimento"}
           </Link>
           <Link
+            href="/incontrati"
+            className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
+          >
+            Incontrati
+          </Link>
+          <Link
             href="/manuali"
             className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
           >

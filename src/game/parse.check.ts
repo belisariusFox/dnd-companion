@@ -253,4 +253,25 @@ assert.equal(hydrateCharacter({ narrative: 1 }, "id-png").narrative, false);
 assert.equal(hydrateCharacter({ narrative: {} }, "id-png").narrative, false);
 assert.equal(hydrateCharacter({ narrative: null }, "id-png").narrative, false);
 
+// --- PNG rivelato e note pubbliche ----------------------------------------
+
+assert.equal(hydrateCharacter({ revealed: true }, "id-r").revealed, true);
+assert.equal(hydrateCharacter({}, "id-r").revealed, false, "assente = non rivelato");
+// Stesso setaccio di `narrative`: solo `true` è vero.
+assert.equal(hydrateCharacter({ revealed: "si" }, "id-r").revealed, false);
+assert.equal(hydrateCharacter({ revealed: 1 }, "id-r").revealed, false);
+
+assert.equal(
+  hydrateCharacter({ publicNotes: "  Oste della Rana Zoppa  " }, "id-r").publicNotes,
+  "Oste della Rana Zoppa",
+  "le note pubbliche si ripuliscono ai bordi",
+);
+assert.equal(hydrateCharacter({}, "id-r").publicNotes, "", "assenti = vuote");
+assert.equal(hydrateCharacter({ publicNotes: 42 }, "id-r").publicNotes, "", "non stringa = vuote");
+assert.equal(
+  (hydrateCharacter({ publicNotes: "x".repeat(5000) }, "id-r").publicNotes ?? "").length,
+  2000,
+  "tagliate: finiscono sotto gli occhi dei giocatori",
+);
+
 console.log("✓ validatori ok");

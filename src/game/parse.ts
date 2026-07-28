@@ -247,6 +247,10 @@ export function hydrateCharacter(raw: unknown, id: string, name = "Senza nome"):
     // `bool` accetta solo `true`: un "si" o un 1 arrivati dal database diventano
     // falso invece di essere creduti.
     narrative: bool(c.narrative),
+    revealed: bool(c.revealed),
+    // Testo libero come gli altri: tagliato, non fidato. Finisce sotto gli occhi
+    // dei giocatori tramite png_rivelati(), quindi passa dallo stesso setaccio.
+    publicNotes: str(c.publicNotes, 2000),
     saves: { ...base.saves, ...oggetto(c.saves, {}) },
     skills: oggetto(c.skills, {}),
     hp: { ...base.hp, ...oggetto(c.hp, {}) },

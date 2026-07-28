@@ -43,7 +43,16 @@ import {
 } from "@/game/manual.ts";
 import { BACKGROUND_GRANTS } from "@/game/manual-data.generated.ts";
 
-export function SheetForm({ id, c }: { id: string; c: Character }) {
+export function SheetForm({
+  id,
+  c,
+  kind = "pg",
+}: {
+  id: string;
+  c: Character;
+  /** Le note pubbliche esistono solo per i PNG: su un PG sarebbero fuorvianti. */
+  kind?: "pg" | "png";
+}) {
   const [stato, azione, inCorso] = useActionState<StatoSalvataggio, FormData>(
     salvaModifiche.bind(null, id),
     {},
@@ -476,6 +485,18 @@ export function SheetForm({ id, c }: { id: string; c: Character }) {
           <Testo name="storia" label="Storia" value={c.backstory} rows={6} className="sm:col-span-2" />
           <Testo name="alleati" label="Alleati e organizzazioni" value={c.allies} />
           <Testo name="note" label="Note" value={c.notes} />
+          {/* Solo per i PNG. Su una scheda di giocatore un campo «note pubbliche»
+              sarebbe peggio che inutile: farebbe credere che le proprie note
+              siano condivise col party. */}
+          {kind === "png" ? (
+            <Testo
+              name="notePubbliche"
+              label="Note pubbliche — le vedono i giocatori"
+              value={c.publicNotes}
+              rows={4}
+              className="sm:col-span-2"
+            />
+          ) : null}
         </div>
       </Section>
 

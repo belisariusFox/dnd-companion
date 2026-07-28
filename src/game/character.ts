@@ -250,6 +250,23 @@ export type Character = {
    * comunque — se qualcuno prende a pugni l'oste, quelli sono.
    */
   narrative?: boolean;
+  /**
+   * Il party ha incontrato questo PNG: lo elenca `/incontrati`.
+   *
+   * Non allarga la RLS — la riga resta invisibile ai giocatori. È la funzione
+   * `png_rivelati()` in supabase/schema.sql a leggerlo, e a far uscire cinque
+   * colonne e non la scheda.
+   */
+  revealed?: boolean;
+  /**
+   * Quello che il party sa di questo PNG.
+   *
+   * Distinto da `notes`, che resta del DM: «l'oste della Rana Zoppa, ci ha dato
+   * la chiave del retro» è pubblico, «in realtà lavora per la Gilda» no. Servono
+   * tutti e due insieme sullo stesso PNG, per questo sono due campi e non uno
+   * con un interruttore.
+   */
+  publicNotes?: string;
 
   baseSpeed: number;
 

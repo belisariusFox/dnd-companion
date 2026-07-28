@@ -250,6 +250,44 @@ end $$;
 revoke all on function public.set_own_initiative(uuid, int) from public;
 grant execute on function public.set_own_initiative(uuid, int) to authenticated;
 
+-- I PNG che il party ha incontrato, visti dai giocatori.
+--
+-- `characters_select` non si tocca: la riga di un PNG resta invisibile a chi non
+-- è DM. Allentarla non era un'opzione — tutto il PNG vive in una sola colonna
+-- jsonb, e la RLS lavora per righe, non per chiavi dentro un JSON: dare accesso
+-- alla riga per mostrare un ritratto darebbe accesso a PF, CA e attacchi, che è
+-- precisamente ciò che quella politica esiste per impedire.
+--
+-- Quindi la seconda crepa nel muro, come `set_own_initiative`: `security definer`
+-- per scavalcare la RLS, e **cinque colonne elencate a mano**. PF e CA non escono
+-- perché non c'è una riga che li nomini, non perché un filtro li scarti — un
+-- filtro si allenta per sbaglio, una lista di colonne no.
+--
+-- `is_member()` dentro il corpo non è ridondante: `security definer` scavalca la
+-- RLS, quindi senza quel controllo chiunque abbia la chiave anon potrebbe
+-- chiamare la funzione.
+create or replace function public.png_rivelati()
+returns table (id uuid, name text, species text, portrait text, note_dm text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.id,
+         coalesce(nullif(c.data ->> 'name', ''), c.name),
+         c.data ->> 'species',
+         c.data ->> 'portrait',
+         c.data ->> 'publicNotes'
+  from public.characters c
+  where c.kind = 'png'
+    and coalesce((c.data ->> 'revealed')::boolean, false)
+    and public.is_member()
+  order by coalesce(nullif(c.data ->> 'name', ''), c.name);
+$$;
+
+revoke all on function public.png_rivelati() from public;
+grant execute on function public.png_rivelati() to authenticated;
+
 -- manuali: il gruppo consulta, il DM decide cosa c'è sullo scaffale.
 drop policy if exists manuals_select on public.manuals;
 create policy manuals_select on public.manuals
