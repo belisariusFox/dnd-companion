@@ -101,6 +101,25 @@ create table if not exists public.session_notes (
 
 create index if not exists session_notes_created_idx on public.session_notes (created_at desc);
 
+-- Note dei giocatori su un PNG. Diverse da `publicNotes` dentro la scheda, che
+-- sono quello che il DM racconta: queste le scrive chi gioca, e ognuno decide se
+-- tenerle per sé o darle al party.
+--
+-- `on delete cascade` su png_id: cancellato il PNG spariscono le sue note, invece
+-- di restare appunti orfani su qualcuno che non esiste più.
+create table if not exists public.png_notes (
+  id         uuid primary key default gen_random_uuid(),
+  png_id     uuid not null references public.characters on delete cascade,
+  author_id  uuid not null references auth.users on delete cascade,
+  body       text not null,
+  -- Falso = la leggono solo l'autore e il DM. L'interfaccia lo dice con queste
+  -- parole e non «privata», che sarebbe falso: il DM legge tutto.
+  shared     boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists png_notes_png_idx on public.png_notes (png_id, created_at desc);
+
 -- ---------------------------------------------------------------------------
 -- Helper: security definer per non innescare ricorsione della RLS su `members`
 -- ---------------------------------------------------------------------------
@@ -134,6 +153,7 @@ alter table public.characters    enable row level security;
 alter table public.session_notes enable row level security;
 alter table public.manuals       enable row level security;
 alter table public.encounters    enable row level security;
+alter table public.png_notes     enable row level security;
 
 -- members: il gruppo si vede tra sé; ognuno modifica solo il proprio nome.
 drop policy if exists members_select on public.members;
@@ -182,6 +202,26 @@ create policy notes_insert on public.session_notes
 
 drop policy if exists notes_delete on public.session_notes;
 create policy notes_delete on public.session_notes
+  for delete using (author_id = auth.uid() or public.is_dm());
+
+-- note sui PNG: ognuno legge le proprie e quelle condivise. Il DM legge tutte,
+-- ed è una scelta del tavolo, non una svista: per questo l'interfaccia scrive
+-- «solo io e il DM» invece di «privata», che sarebbe una bugia a chi la tocca.
+drop policy if exists png_notes_select on public.png_notes;
+create policy png_notes_select on public.png_notes
+  for select using (
+    public.is_member() and (author_id = auth.uid() or shared or public.is_dm())
+  );
+
+drop policy if exists png_notes_insert on public.png_notes;
+create policy png_notes_insert on public.png_notes
+  for insert with check (public.is_member() and author_id = auth.uid());
+
+-- Nessuna politica di update: le note si aggiungono e si cancellano, come quelle
+-- di sessione. Una nota modificabile può cambiare **dopo** che qualcuno l'ha
+-- letta, e a un tavolo è una cosa che si nota.
+drop policy if exists png_notes_delete on public.png_notes;
+create policy png_notes_delete on public.png_notes
   for delete using (author_id = auth.uid() or public.is_dm());
 
 -- combattimenti: tutti leggono (serve a sapere di chi è il turno), gestisce il DM.

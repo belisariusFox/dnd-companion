@@ -178,6 +178,41 @@ export async function impostaNarrativo(id: string, value: boolean) {
  * funzione `png_rivelati()` a leggere questo campo e a far uscire cinque colonne
  * e non la scheda.
  */
+/**
+ * Una nota su un PNG. `author_id` lo mette il server dalla sessione, non il
+ * client: la politica di inserimento richiede `author_id = auth.uid()`, quindi
+ * un client che provasse a firmarsi con l'id di un altro verrebbe respinto dal
+ * database — ma non gli si dà nemmeno modo di provarci.
+ */
+export async function aggiungiNotaPng(pngId: string, body: string, shared: boolean) {
+  const testo = body.trim().slice(0, 2000);
+  if (!testo) return { errore: "La nota è vuota." };
+
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { errore: "Sessione scaduta: rientra." };
+
+  const { error } = await supabase
+    .from("png_notes")
+    .insert({ png_id: pngId, author_id: user.id, body: testo, shared });
+
+  if (error) return { errore: `Salvataggio fallito: ${error.message}` };
+  revalidatePath("/incontrati");
+  return {};
+}
+
+/** Chi può cancellare lo decide la RLS: l'autore, o il DM. */
+export async function eliminaNotaPng(id: string) {
+  const supabase = await supabaseServer();
+  const { error } = await supabase.from("png_notes").delete().eq("id", id);
+
+  if (error) return { errore: `Eliminazione fallita: ${error.message}` };
+  revalidatePath("/incontrati");
+  return {};
+}
+
 export async function impostaRivelato(id: string, value: boolean) {
   await mutateCharacter(id, (c) => ({ ...c, revealed: value }));
   revalidatePath("/png");
