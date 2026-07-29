@@ -669,22 +669,45 @@ create policy manuali_read on storage.objects
     )
   );
 
--- ponytail: is_dm() secco, non ristretto alla campagna. `eliminaManuale` cancella
--- la riga prima del file, quindi un `exists` su manuals qui non troverebbe mai
--- niente; e un `not exists` non stringerebbe, perché quella sottoquery gira sotto
--- RLS come il chiamante e le righe altrui non le vede comunque. Stringere davvero
--- vorrebbe dire un'altra funzione `security definer` che dal percorso risale alla
--- campagna: è una scelta, non un vincolo, e per questo rischio non vale.
--- Il tetto: il DM di un altro tavolo può cancellare un PDF di questo se ne
--- indovina il percorso `<uuid>/<slug>.pdf`, che la policy di lettura qui sopra
--- gli impedisce di elencare. Stesso tetto già accettato per i ritratti.
+-- `manuali_remove` è ristretta alla campagna: l'`exists` cerca la riga in
+-- `manuals` che punta a questo file **nella campagna di chi cancella**. Funziona
+-- perché `eliminaManuale` (src/app/actions.ts) cancella prima il file dallo
+-- storage e solo dopo la riga: al momento della `remove()` la riga esiste
+-- ancora, l'`exists` combacia nel percorso legittimo, e il DM di un'altra
+-- campagna — che non ha una riga `manuals` puntata su questo percorso — non
+-- passa la policy nemmeno indovinando `<uuid>/<slug>.pdf`. Con l'ordine
+-- opposto (riga cancellata prima del file) l'`exists` non avrebbe mai trovato
+-- niente: è per questo che la policy è rimasta larga finché quell'ordine non è
+-- cambiato.
+--
+-- `manuali_write` resta `is_dm()` secco, senza `exists`: l'upload in
+-- src/components/manual-add.tsx:48-50 scrive il file **prima** che la riga in
+-- `manuals` esista, quindi un `exists` qui rifiuterebbe ogni caricamento.
+--
+-- Residuo: un file caricato la cui riga `manuals` non è mai stata creata
+-- (upload riuscito, insert fallito) resta nel bucket e non è più cancellabile
+-- da qui — ma è già invisibile e non elencabile via `manuali_read`, quindi si
+-- ripulisce dal pannello Storage di Supabase o non si ripulisce affatto.
+--
+-- ponytail: una futura "sostituisci il PDF" che aggiornasse `storage_path` e
+-- solo dopo cancellasse il vecchio file fallirebbe questa policy — la riga
+-- punterebbe già al nuovo percorso, quindi l'`exists` sul vecchio file non
+-- troverebbe più niente. Chi la scrive deve saperlo prima, non scoprirlo da un
+-- ticket.
 drop policy if exists manuali_write on storage.objects;
 create policy manuali_write on storage.objects
   for insert with check (bucket_id = 'manuali' and public.is_dm());
 
 drop policy if exists manuali_remove on storage.objects;
 create policy manuali_remove on storage.objects
-  for delete using (bucket_id = 'manuali' and public.is_dm());
+  for delete using (
+    bucket_id = 'manuali' and public.is_dm()
+    and exists (
+      select 1 from public.manuals m
+      where m.storage_path = storage.objects.name
+        and m.campaign_id = public.my_campaign()
+    )
+  );
 
 -- Ritratti dei personaggi. Pubblico di proposito, al contrario dei manuali:
 -- l'avatar sta in una lista che si ridisegna a ogni cambio di PF, e un URL
