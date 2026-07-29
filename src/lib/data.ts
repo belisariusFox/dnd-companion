@@ -4,7 +4,13 @@ import type { Character } from "@/game/character.ts";
 import { hydrateCharacter } from "@/game/parse.ts";
 import { parseCombatants, type Encounter } from "@/game/encounter.ts";
 
-export type Member = { user_id: string; display_name: string; role: "dm" | "player" };
+export type Member = {
+  user_id: string;
+  display_name: string;
+  role: "dm" | "player";
+  /** null = ha un account ma non è ancora a un tavolo. */
+  campaign_id: string | null;
+};
 
 /** Riga come sta nel database: la scheda è tutta dentro `data`. */
 export type CharacterRow = {
@@ -46,10 +52,27 @@ export const currentMember = cache(async (): Promise<Member | null> => {
 
   const { data } = await supabase
     .from("members")
-    .select("user_id, display_name, role")
+    .select("user_id, display_name, role, campaign_id")
     .eq("user_id", user.id)
     .maybeSingle();
 
+  return data ?? null;
+});
+
+export type Campagna = { id: string; name: string; invite_code: string };
+
+/**
+ * Il tavolo di chi sta guardando. Nessun filtro nella query: `campaigns_select`
+ * lascia passare solo la propria, quindi una riga o nessuna.
+ */
+export const currentCampaign = cache(async (): Promise<Campagna | null> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("campaigns")
+    .select("id, name, invite_code")
+    .maybeSingle();
+
+  if (error) throw new Error(`Lettura campagna fallita: ${error.message}`);
   return data ?? null;
 });
 
@@ -161,7 +184,7 @@ export const listNotePng = cache(async (): Promise<NotaPng[]> => {
  */
 export const listMembers = cache(async (): Promise<Member[]> => {
   const supabase = await supabaseServer();
-  const { data, error } = await supabase.from("members").select("user_id, display_name, role");
+  const { data, error } = await supabase.from("members").select("user_id, display_name, role, campaign_id");
 
   if (error) throw new Error(`Lettura membri fallita: ${error.message}`);
   return data ?? [];
