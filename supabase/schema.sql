@@ -1,8 +1,10 @@
 -- Schema per il companion D&D 5.5e.
 -- Da eseguire una volta nel SQL Editor di Supabase (Database → SQL Editor → New query).
 --
--- ponytail: un solo gruppo di gioco, quindi nessuna tabella `campaigns`.
--- Se un giorno servono più tavoli, si aggiunge campaign_id alle tabelle e si stringe la RLS.
+-- Più tavoli nello stesso database, uno per persona: la tenancy è `campaign_id`
+-- confrontato con `my_campaign()`, in AND su ogni policy di ogni comando.
+-- Stare in due campagne insieme non è previsto, ed è la scelta che tiene la RLS
+-- leggibile a occhio: vedi docs/superpowers/specs/2026-07-29-campagne-design.md.
 --
 -- ponytail: nessuno storico delle modifiche. Se servirà l'annulla su una scheda,
 -- basta una tabella character_versions con uno snapshot jsonb per salvataggio.
@@ -11,6 +13,16 @@
 -- Tabelle
 -- ---------------------------------------------------------------------------
 
+-- Il tavolo. Chi la crea ne è il DM, chi entra col codice è un giocatore.
+create table if not exists public.campaigns (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null default 'Campagna',
+  -- Sei caratteri, alfabeto senza ambigui (niente 0/O, 1/I/L): si detta a voce.
+  invite_code text not null unique,
+  created_by  uuid references auth.users on delete set null,
+  created_at  timestamptz not null default now()
+);
+
 -- Chi fa parte del gruppo, e con quale ruolo.
 create table if not exists public.members (
   user_id      uuid primary key references auth.users on delete cascade,
@@ -18,6 +30,12 @@ create table if not exists public.members (
   role         text not null default 'player' check (role in ('dm', 'player')),
   created_at   timestamptz not null default now()
 );
+
+-- Nullable di proposito: null è uno stato vero e utile, «ha un account, non è
+-- ancora a un tavolo». È lo stato in cui si trova un DM nuovo al primo accesso,
+-- ed è quello che fa comparire la schermata d'ingresso su `/`.
+alter table public.members
+  add column if not exists campaign_id uuid references public.campaigns on delete set null;
 
 -- La scheda vive come JSON: la forma sta in src/game/character.ts, non nel database.
 -- Nessuna query attraversa i campi interni (sono 5-6 personaggi), quindi normalizzare
@@ -66,9 +84,6 @@ create table if not exists public.encounters (
   created_by uuid references auth.users on delete set null,
   updated_at timestamptz not null default now()
 );
-
-create unique index if not exists encounters_one_active_idx
-  on public.encounters (active) where active;
 
 -- Manuali consultabili: il PDF sta nel bucket `manuali` (o altrove, se è un link),
 -- qui restano titolo, indice e scarto delle pagine.
@@ -120,6 +135,19 @@ create table if not exists public.png_notes (
 
 create index if not exists png_notes_png_idx on public.png_notes (png_id, created_at desc);
 
+-- Prima nullable e senza default: `set not null` e `set default` arrivano dopo
+-- la migrazione, più sotto. Farlo in un colpo solo non funziona — `my_campaign()`
+-- è `stable`, quindi Postgres valuterebbe il default UNA volta per riempire le
+-- righe esistenti, e in questo editor `auth.uid()` è null: null in una colonna
+-- not null, errore, e la transazione porta giù tutto il file.
+do $$
+declare t text;
+begin
+  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
+    execute format('alter table public.%I add column if not exists campaign_id uuid', t);
+  end loop;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Helper: security definer per non innescare ricorsione della RLS su `members`
 -- ---------------------------------------------------------------------------
@@ -144,10 +172,95 @@ as $$
   select exists (select 1 from public.members where user_id = auth.uid() and role = 'dm');
 $$;
 
+-- La campagna di chi sta chiedendo, o null se non è ancora a un tavolo.
+-- `security definer` per la stessa ragione di is_member(): legge `members`, che
+-- ha la RLS, e senza questo si innescherebbe la ricorsione.
+create or replace function public.my_campaign()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select campaign_id from public.members where user_id = auth.uid();
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Migrazione: il tavolo che c'era diventa la prima campagna
+-- ---------------------------------------------------------------------------
+
+-- Guardata da `exists (select 1 from characters)`: su un database nuovo non c'è
+-- niente da salvare, quindi non si inventa una campagna e chi entra usa la
+-- schermata d'ingresso. Su questo database invece i dati ci sono e vanno
+-- raccolti sotto una campagna, altrimenti il `set not null` qui sotto fallisce.
+do $$
+declare
+  alfabeto constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_id uuid;
+  v_codice text;
+  t text;
+begin
+  select id into v_id from public.campaigns order by created_at limit 1;
+
+  if v_id is null and exists (select 1 from public.characters) then
+    loop
+      select string_agg(substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1), '')
+        into v_codice from generate_series(1, 6);
+      exit when not exists (select 1 from public.campaigns where invite_code = v_codice);
+    end loop;
+
+    insert into public.campaigns (name, invite_code, created_by)
+    values (
+      'La campagna',
+      v_codice,
+      (select user_id from public.members where role = 'dm' order by created_at limit 1)
+    )
+    returning id into v_id;
+  end if;
+
+  if v_id is not null then
+    -- `where campaign_id is null` rende il blocco ripetibile e non tocca chi è
+    -- già stato assegnato a un tavolo.
+    update public.members set campaign_id = v_id where campaign_id is null;
+
+    foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
+      execute format('update public.%I set campaign_id = %L where campaign_id is null', t, v_id);
+    end loop;
+  end if;
+end $$;
+
+-- Ora che le righe hanno tutte una campagna: default, not null e chiave esterna.
+do $$
+declare t text;
+begin
+  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
+    -- Il default è quello che azzera il diff nelle server action: la campagna la
+    -- mette il database, i cinque `insert` in src/app/actions.ts non la nominano.
+    execute format('alter table public.%I alter column campaign_id set default public.my_campaign()', t);
+    execute format('alter table public.%I alter column campaign_id set not null', t);
+
+    if not exists (select 1 from pg_constraint where conname = t || '_campaign_fk') then
+      execute format(
+        'alter table public.%I add constraint %I foreign key (campaign_id) references public.campaigns on delete cascade',
+        t, t || '_campaign_fk'
+      );
+    end if;
+  end loop;
+end $$;
+
+-- Uno scontro attivo **per campagna**. Era `unique (active) where active`, cioè
+-- uno scontro attivo al mondo: con due tavoli, il primo che apre un
+-- combattimento bloccherebbe tutti gli altri, e l'errore salterebbe fuori in
+-- partita. `drop index` perché cambia la definizione, non solo il nome.
+drop index if exists public.encounters_one_active_idx;
+create unique index if not exists encounters_one_active_idx
+  on public.encounters (campaign_id) where active;
+
 -- ---------------------------------------------------------------------------
 -- RLS: fuori dal gruppo non si vede nulla, nemmeno con la chiave anon
 -- ---------------------------------------------------------------------------
 
+alter table public.campaigns     enable row level security;
 alter table public.members       enable row level security;
 alter table public.characters    enable row level security;
 alter table public.session_notes enable row level security;
@@ -155,54 +268,74 @@ alter table public.manuals       enable row level security;
 alter table public.encounters    enable row level security;
 alter table public.png_notes     enable row level security;
 
+-- Nessuna policy di insert, update o delete: una campagna nasce solo da
+-- `crea_campagna()`. Il codice invito lo legge tutto il tavolo, e va bene: chi è
+-- già dentro non ci guadagna niente, e senza un account non serve comunque.
+drop policy if exists campaigns_select on public.campaigns;
+create policy campaigns_select on public.campaigns
+  for select using (id = public.my_campaign());
+
 -- members: il gruppo si vede tra sé; ognuno modifica solo il proprio nome.
+--
+-- `or user_id = auth.uid()` non è comodità, è obbligatorio: con il solo
+-- confronto di campagna, chi non ha ancora un tavolo non leggerebbe nemmeno la
+-- propria riga, currentMember() tornerebbe null e la schermata d'ingresso non
+-- comparirebbe mai — cioè si romperebbe proprio per l'unica persona che la usa.
 drop policy if exists members_select on public.members;
 create policy members_select on public.members
-  for select using (public.is_member());
+  for select using (user_id = auth.uid() or campaign_id = public.my_campaign());
 
+-- Questa policy esiste per far cambiare a ciascuno il proprio nome. Senza la
+-- riga sul campaign_id lascerebbe anche cambiarsi tavolo con una update diretta.
+-- `is not distinct from` e non `=`: deve valere anche quando sono entrambi null,
+-- cioè per chi si sistema il nome prima di entrare in una campagna.
 drop policy if exists members_update_self on public.members;
 create policy members_update_self on public.members
   for update using (user_id = auth.uid())
-  with check (user_id = auth.uid() and role = (select role from public.members where user_id = auth.uid()));
+  with check (
+    user_id = auth.uid()
+    and role = (select role from public.members where user_id = auth.uid())
+    and campaign_id is not distinct from public.my_campaign()
+  );
 
 -- characters: le schede dei PG sono aperte a tutto il gruppo (scelta del tavolo:
 -- ci si guarda le schede a vicenda). I PNG li vede solo il DM, altrimenti i
 -- giocatori leggerebbero i PF dei mostri prima di colpirli.
 drop policy if exists characters_select on public.characters;
 create policy characters_select on public.characters
-  for select using (public.is_member() and (kind = 'pg' or public.is_dm()));
+  for select using (campaign_id = public.my_campaign() and (kind = 'pg' or public.is_dm()));
 
 -- Solo il DM crea PNG: un giocatore che si fabbricasse un mostro non potrebbe
 -- nemmeno rileggerlo (la select sopra glielo nasconde), quindi meglio vietarlo qui.
 drop policy if exists characters_insert on public.characters;
 create policy characters_insert on public.characters
   for insert with check (
-    public.is_member() and owner_id = auth.uid() and (kind = 'pg' or public.is_dm())
+    campaign_id = public.my_campaign() and owner_id = auth.uid() and (kind = 'pg' or public.is_dm())
   );
 
--- Il `with check` impedisce a un giocatore di trasformare la propria scheda in
--- PNG e sparire dalla vista del gruppo.
+-- Il campaign_id nel `with check` fa un secondo lavoro oltre a quello ovvio:
+-- impedisce di spostare una scheda nella campagna di un altro.
 drop policy if exists characters_update on public.characters;
 create policy characters_update on public.characters
-  for update using (owner_id = auth.uid() or public.is_dm())
-  with check (kind = 'pg' or public.is_dm());
+  for update using (campaign_id = public.my_campaign() and (owner_id = auth.uid() or public.is_dm()))
+  with check (campaign_id = public.my_campaign() and (kind = 'pg' or public.is_dm()));
 
 drop policy if exists characters_delete on public.characters;
 create policy characters_delete on public.characters
-  for delete using (owner_id = auth.uid() or public.is_dm());
+  for delete using (campaign_id = public.my_campaign() and (owner_id = auth.uid() or public.is_dm()));
 
 -- note: tutti leggono e scrivono, ognuno cancella le proprie (il DM tutte).
 drop policy if exists notes_select on public.session_notes;
 create policy notes_select on public.session_notes
-  for select using (public.is_member());
+  for select using (campaign_id = public.my_campaign());
 
 drop policy if exists notes_insert on public.session_notes;
 create policy notes_insert on public.session_notes
-  for insert with check (public.is_member() and author_id = auth.uid());
+  for insert with check (campaign_id = public.my_campaign() and author_id = auth.uid());
 
 drop policy if exists notes_delete on public.session_notes;
 create policy notes_delete on public.session_notes
-  for delete using (author_id = auth.uid() or public.is_dm());
+  for delete using (campaign_id = public.my_campaign() and (author_id = auth.uid() or public.is_dm()));
 
 -- note sui PNG: ognuno legge le proprie e quelle condivise. Il DM legge tutte,
 -- ed è una scelta del tavolo, non una svista: per questo l'interfaccia scrive
@@ -210,28 +343,28 @@ create policy notes_delete on public.session_notes
 drop policy if exists png_notes_select on public.png_notes;
 create policy png_notes_select on public.png_notes
   for select using (
-    public.is_member() and (author_id = auth.uid() or shared or public.is_dm())
+    campaign_id = public.my_campaign() and (author_id = auth.uid() or shared or public.is_dm())
   );
 
 drop policy if exists png_notes_insert on public.png_notes;
 create policy png_notes_insert on public.png_notes
-  for insert with check (public.is_member() and author_id = auth.uid());
+  for insert with check (campaign_id = public.my_campaign() and author_id = auth.uid());
 
--- Nessuna politica di update: le note si aggiungono e si cancellano, come quelle
--- di sessione. Una nota modificabile può cambiare **dopo** che qualcuno l'ha
--- letta, e a un tavolo è una cosa che si nota.
+-- Nessuna politica di update, come prima: le note si aggiungono e si cancellano.
 drop policy if exists png_notes_delete on public.png_notes;
 create policy png_notes_delete on public.png_notes
-  for delete using (author_id = auth.uid() or public.is_dm());
+  for delete using (campaign_id = public.my_campaign() and (author_id = auth.uid() or public.is_dm()));
 
 -- combattimenti: tutti leggono (serve a sapere di chi è il turno), gestisce il DM.
 drop policy if exists encounters_select on public.encounters;
 create policy encounters_select on public.encounters
-  for select using (public.is_member());
+  for select using (campaign_id = public.my_campaign());
 
+-- `is_dm()` da solo dice «sono un DM», non «sono il DM di questo tavolo».
 drop policy if exists encounters_write on public.encounters;
 create policy encounters_write on public.encounters
-  for all using (public.is_dm()) with check (public.is_dm());
+  for all using (public.is_dm() and campaign_id = public.my_campaign())
+  with check (public.is_dm() and campaign_id = public.my_campaign());
 
 -- L'iniziativa però la tira ogni giocatore al proprio posto, e con la policy qui
 -- sopra il DM finirebbe a ricopiare cinque numeri dettati a voce. Questa funzione
@@ -253,13 +386,16 @@ begin
   if not exists (
     select 1 from public.characters
     where id = p_character_id
-      and public.is_member()
+      and campaign_id = public.my_campaign()
       and (owner_id = auth.uid() or public.is_dm())
   ) then
     raise exception 'Non è la tua scheda.' using errcode = '42501';
   end if;
 
-  select * into e from public.encounters where active limit 1;
+  -- `security definer` scavalca la RLS, quindi senza questo la funzione
+  -- pescherebbe lo scontro attivo di un altro tavolo.
+  select * into e from public.encounters
+   where active and campaign_id = public.my_campaign() limit 1;
   if not found then
     raise exception 'Nessun combattimento in corso.' using errcode = 'P0002';
   end if;
@@ -303,9 +439,10 @@ grant execute on function public.set_own_initiative(uuid, int) to authenticated;
 -- perché non c'è una riga che li nomini, non perché un filtro li scarti — un
 -- filtro si allenta per sbaglio, una lista di colonne no.
 --
--- `is_member()` dentro il corpo non è ridondante: `security definer` scavalca la
--- RLS, quindi senza quel controllo chiunque abbia la chiave anon potrebbe
--- chiamare la funzione.
+-- Il controllo sulla campagna dentro il corpo non è ridondante: `security
+-- definer` scavalca la RLS, quindi senza un controllo chiunque abbia la chiave
+-- anon potrebbe chiamare la funzione. Era `is_member()`: la campagna la
+-- comprende, non è una condizione in più, è la stessa resa più stretta.
 create or replace function public.png_rivelati()
 returns table (id uuid, name text, species text, portrait text, note_dm text)
 language sql
@@ -321,29 +458,119 @@ as $$
   from public.characters c
   where c.kind = 'png'
     and coalesce((c.data ->> 'revealed')::boolean, false)
-    and public.is_member()
+    and c.campaign_id = public.my_campaign()
   order by coalesce(nullif(c.data ->> 'name', ''), c.name);
 $$;
 
 revoke all on function public.png_rivelati() from public;
 grant execute on function public.png_rivelati() to authenticated;
 
+-- Crea il tavolo e ne fa DM chi lo crea.
+--
+-- `security definer` per un motivo preciso: `members_update_self` vieta di
+-- cambiarsi il ruolo, ed è la policy che impedisce a un giocatore di
+-- promuoversi. Senza questa funzione nessuno potrebbe mai diventare DM.
+--
+-- ponytail: il codice è 31^6 ≈ 887 milioni e non c'è limite di tentativi. Regge
+-- perché l'iscrizione pubblica è chiusa: per provare a indovinare serve già un
+-- account invitato. Chi apre le iscrizioni deve mettere un limite qui.
+create or replace function public.crea_campagna(p_nome text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  alfabeto constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_nome text := nullif(btrim(p_nome), '');
+  v_codice text;
+  v_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Serve una sessione.' using errcode = '42501';
+  end if;
+  if v_nome is null then
+    raise exception 'Serve un nome per la campagna.' using errcode = 'P0001';
+  end if;
+
+  -- Senza questo controllo un secondo `crea` porterebbe via il DM al primo
+  -- tavolo, e le sue righe resterebbero dietro invisibili a chiunque, lui compreso.
+  if exists (select 1 from public.members where user_id = auth.uid() and campaign_id is not null) then
+    raise exception 'Sei già in una campagna.' using errcode = 'P0001';
+  end if;
+
+  loop
+    select string_agg(substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1), '')
+      into v_codice from generate_series(1, 6);
+    exit when not exists (select 1 from public.campaigns where invite_code = v_codice);
+  end loop;
+
+  insert into public.campaigns (name, invite_code, created_by)
+  values (left(v_nome, 60), v_codice, auth.uid())
+  returning id into v_id;
+
+  update public.members set campaign_id = v_id, role = 'dm' where user_id = auth.uid();
+  if not found then
+    raise exception 'Account senza riga in members.' using errcode = 'P0002';
+  end if;
+
+  -- Il raise qui sopra annulla anche la insert: la funzione è una transazione.
+  return v_codice;
+end $$;
+
+-- Entra in un tavolo esistente, sempre da giocatore.
+--
+-- `security definer` per un motivo diverso da crea_campagna: la riga di una
+-- campagna di cui non fai parte è invisibile, quindi senza scavalcare la RLS non
+-- potresti nemmeno **cercare** il codice.
+create or replace function public.entra_campagna(p_codice text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  camp public.campaigns%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Serve una sessione.' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.members where user_id = auth.uid() and campaign_id is not null) then
+    raise exception 'Sei già in una campagna.' using errcode = 'P0001';
+  end if;
+
+  select * into camp from public.campaigns where invite_code = upper(btrim(p_codice));
+  if not found then
+    raise exception 'Codice non valido.' using errcode = 'P0002';
+  end if;
+
+  -- Il ruolo è scritto qui, non passato da fuori: chi entra col codice è un giocatore.
+  update public.members set campaign_id = camp.id, role = 'player' where user_id = auth.uid();
+  return camp.name;
+end $$;
+
+revoke all on function public.my_campaign(), public.crea_campagna(text), public.entra_campagna(text) from public;
+grant execute on function public.my_campaign(), public.crea_campagna(text), public.entra_campagna(text) to authenticated;
+
 -- manuali: il gruppo consulta, il DM decide cosa c'è sullo scaffale.
 drop policy if exists manuals_select on public.manuals;
 create policy manuals_select on public.manuals
-  for select using (public.is_member());
+  for select using (campaign_id = public.my_campaign());
 
 drop policy if exists manuals_insert on public.manuals;
 create policy manuals_insert on public.manuals
-  for insert with check (public.is_dm());
+  for insert with check (public.is_dm() and campaign_id = public.my_campaign());
 
+-- Il `with check` è nuovo: senza, un DM potrebbe spostare un manuale nella
+-- campagna di un altro.
 drop policy if exists manuals_update on public.manuals;
 create policy manuals_update on public.manuals
-  for update using (public.is_dm());
+  for update using (public.is_dm() and campaign_id = public.my_campaign())
+  with check (public.is_dm() and campaign_id = public.my_campaign());
 
 drop policy if exists manuals_delete on public.manuals;
 create policy manuals_delete on public.manuals
-  for delete using (public.is_dm());
+  for delete using (public.is_dm() and campaign_id = public.my_campaign());
 
 -- ---------------------------------------------------------------------------
 -- Storage: bucket privato per i PDF
@@ -361,10 +588,27 @@ on conflict (id) do update
 
 -- Se l'editor SQL rifiutasse queste tre politiche (progetti vecchi, permessi su
 -- storage.objects), si creano dal pannello Storage → Policies con le stesse condizioni.
+--
+-- Niente campaign_id nel percorso: avrebbe imposto di spostare i file già
+-- caricati con l'API di storage, cioè una migrazione manuale fuori da questo
+-- file — il tipo di passo che si dimentica. La riga in `manuals` sa già a quale
+-- campagna appartiene il file, e basta guardarla.
 drop policy if exists manuali_read on storage.objects;
 create policy manuali_read on storage.objects
-  for select using (bucket_id = 'manuali' and public.is_member());
+  for select using (
+    bucket_id = 'manuali'
+    and exists (
+      select 1 from public.manuals m
+      where m.storage_path = storage.objects.name
+        and m.campaign_id = public.my_campaign()
+    )
+  );
 
+-- ponytail: is_dm() secco, non ristretto alla campagna. `eliminaManuale`
+-- cancella la riga prima del file, quindi un `exists` su manuals qui fallirebbe
+-- sempre. Il tetto: il DM di un altro tavolo può cancellare un PDF di questo se
+-- ne indovina il percorso `<uuid>/<slug>.pdf`, che la policy di lettura qui
+-- sopra gli impedisce di elencare. È lo stesso tetto già accettato per i ritratti.
 drop policy if exists manuali_write on storage.objects;
 create policy manuali_write on storage.objects
   for insert with check (bucket_id = 'manuali' and public.is_dm());
@@ -465,8 +709,6 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Dopo il primo accesso, promuovi te stesso a DM (una volta sola):
---
---   update public.members set role = 'dm'
---   where user_id = (select id from auth.users where email = 'tua@email.it');
+-- Dopo il primo accesso non serve nessuna query: apri la campagna dall'app,
+-- e chi la crea ne è il DM. Il codice invito compare nell'intestazione del party.
 -- ---------------------------------------------------------------------------
