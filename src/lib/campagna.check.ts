@@ -20,10 +20,20 @@ for (const ch of "01ILO") {
   assert.ok(!ALFABETO_CODICE.includes(ch), `${ch} non va nell'alfabeto: si confonde a voce`);
 }
 
-assert.equal(LUNGHEZZA_CODICE, 6, "sei come in crea_campagna, in supabase/schema.sql");
+assert.equal(LUNGHEZZA_CODICE, 6, "deve rimanere in sync con crea_campagna in supabase/schema.sql");
+
+// L'alfabeto qui dev'essere identico a quello del database: niente 0, 1, I, L, O
+// che si confondono a voce. Se qualcosa manca, i codici veri che la contengono
+// vengono buttati via silenziosamente.
+assert.equal(ALFABETO_CODICE, "ABCDEFGHJKMNPQRSTUVWXYZ23456789", "l'alfabeto deve rimanere completo e in sync col database");
+for (const ch of "01ILO") {
+  assert.ok(!ALFABETO_CODICE.includes(ch), `${ch} non va nell'alfabeto: si confonde a voce`);
+}
 
 // Idempotente: l'azione normalizza prima di mandare, e il database rifà
 // upper(btrim()) per conto suo. Due passaggi non devono cambiare il risultato.
 const c = normalizzaCodice("xy z-23 4k");
 assert.equal(c, "XYZ234");
 assert.equal(normalizzaCodice(c), c, "normalizzare due volte non cambia niente");
+
+console.log("✓ codice invito ok");
