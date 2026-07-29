@@ -57,14 +57,15 @@ Riempi `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` da **Project
 
 Non serve la password del database: quella vale solo per `psql` o la CLI. La chiave `service_role` non va mai in questo file, bypassa la RLS.
 
-### 3. Diventa DM
+### 3. Apri la campagna
 
-Dopo il primo accesso, una volta sola nel SQL Editor:
+Entra e apri la tua campagna dalla schermata che compare: chi la crea ne è il DM.
+Il codice d'invito appare poi nell'intestazione del Party — chi ce l'ha entra come
+giocatore in quel tavolo.
 
-```sql
-update public.members set role = 'dm'
-where user_id = (select id from auth.users where email = 'tua@email.it');
-```
+Per far provare il software a un altro DM basta creargli un account (punto 1.4):
+apre la sua campagna e non vede niente di questa, né schede né PNG né manuali.
+Una persona sta in una campagna sola.
 
 ### 4. Vai
 
