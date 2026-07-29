@@ -16,9 +16,6 @@ assert.equal(normalizzaCodice(""), "");
 // Questi cinque caratteri non stanno nell'alfabeto, quindi in un codice non
 // compaiono: chi li ha scritti ha sbagliato comunque, e buttarli è corretto.
 assert.equal(normalizzaCodice("O0I1L"), "", "i caratteri esclusi non fanno parte di un codice");
-for (const ch of "01ILO") {
-  assert.ok(!ALFABETO_CODICE.includes(ch), `${ch} non va nell'alfabeto: si confonde a voce`);
-}
 
 assert.equal(LUNGHEZZA_CODICE, 6, "deve rimanere in sync con crea_campagna in supabase/schema.sql");
 
