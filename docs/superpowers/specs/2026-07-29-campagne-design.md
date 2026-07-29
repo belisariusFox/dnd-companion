@@ -312,21 +312,44 @@ create policy manuali_read on storage.objects
 di spostare i file già caricati con l'API di storage — una migrazione manuale
 fuori dal file SQL, che è il tipo di passo che si dimentica.
 
-`manuali_write` resta `is_dm()`. `manuali_remove` **anche**: `manuali_read` ora
-cerca la riga in `manuals`, e la Storage API cancella con `delete ... returning`,
-che in Postgres applica anche le policy di select. Per questo `eliminaManuale`
-cancella **prima il file e poi la riga**: con l'ordine opposto, alla cancellazione
-dello storage la riga sarebbe già sparita, `manuali_read` non troverebbe più
-niente da far combaciare, e il PDF resterebbe nel bucket senza che nessuno se ne
-accorga. Invertendo l'ordine e controllando l'errore della `remove()` il rischio
-sparisce: se lo storage fallisce, la funzione si ferma lì e il manuale resta
-intero (riga e file); se lo storage riesce, la riga si può cancellare — è lo
-stesso DM, la stessa campagna, una policy già soddisfatta un istante prima.
+`manuali_write` resta `is_dm()`: l'upload (`src/components/manual-add.tsx`)
+scrive il file prima che la riga in `manuals` esista, quindi un `exists` qui
+rifiuterebbe ogni caricamento. `manuali_remove` invece si stringe alla
+campagna:
 
-Il tetto che ne resta: il DM di un'altra campagna può cancellare un PDF di questa
-**se ne indovina il percorso**, che è `<uuid>/<slug>.pdf` e non è elencabile,
-perché la policy di lettura qui sopra glielo nasconde. È lo stesso tetto già
-accettato per il bucket `ritratti`.
+```sql
+create policy manuali_remove on storage.objects
+  for delete using (
+    bucket_id = 'manuali' and public.is_dm()
+    and exists (
+      select 1 from public.manuals m
+      where m.storage_path = storage.objects.name
+        and m.campaign_id = public.my_campaign()
+    )
+  );
+```
+
+Funziona esattamente perché l'ordine di `eliminaManuale` è invertito: cancella
+**prima il file e poi la riga**. Con l'ordine opposto — riga cancellata prima
+del file — l'`exists` qui sopra non avrebbe mai trovato niente al momento della
+`remove()`, e la policy sarebbe dovuta restare larga come `manuali_write`. Con
+l'ordine attuale la riga esiste ancora quando lo storage cancella il file:
+l'`exists` combacia nel percorso legittimo, e il DM di un'altra campagna —
+privo di una riga `manuals` che punti a questo percorso — non passa la policy
+nemmeno indovinando `<uuid>/<slug>.pdf`. Il tetto che prima restava accettato
+(quel DM poteva cancellare indovinando il percorso) si chiude qui.
+
+C'è anche una seconda ragione, indipendente dalla policy di delete, per cui
+l'ordine è quello e non il contrario: la Storage API cancella con
+`delete ... returning`, che in Postgres applica anche le policy di select
+(`manuali_read`). Con la riga già sparita, `manuali_read` non troverebbe più
+niente da far combaciare e il PDF resterebbe nel bucket senza che nessuno se ne
+accorga.
+
+Il residuo che rimane: un file caricato la cui riga `manuals` non è mai stata
+creata (upload riuscito, insert fallito) non è più cancellabile da qui — ma è
+già invisibile e non elencabile via `manuali_read`, quindi si ripulisce dal
+pannello Storage di Supabase o non si ripulisce affatto.
 
 `ritratti_write` non cambia: bucket pubblico, percorso con due uuid, e fra
 campagne non cambia nulla rispetto a oggi.
@@ -336,7 +359,11 @@ campagne non cambia nulla rispetto a oggi.
 Un blocco in fondo a `supabase/schema.sql`, da eseguire una volta:
 
 1. `insert into campaigns (name, invite_code, created_by)` per il tavolo attuale
-2. `update members set campaign_id = <id>` — tutti, ruoli invariati
+2. `update members set campaign_id = <id>` — non tutti: solo chi ha lasciato una
+   traccia nel database (una scheda posseduta, una nota d'autore, un manuale
+   aggiunto, uno scontro creato), più il `created_by` della campagna. Ruoli
+   invariati. Chi ha un account e nient'altro — un ospite invitato per provare
+   il software — resta fuori, e ci entra dopo con il codice invito
 3. `update <tabella> set campaign_id = <id>` per le cinque tabelle
 4. default, `not null` e chiave esterna (§3)
 
