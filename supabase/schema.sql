@@ -185,42 +185,75 @@ as $$
   select campaign_id from public.members where user_id = auth.uid();
 $$;
 
+-- Il codice invito, in un posto solo: lo chiamano la migrazione e crea_campagna.
+-- Niente 0, 1, I, L, O — un codice si detta a voce.
+--
+-- L'alfabeto è duplicato in src/lib/campagna.ts, che lo legge dal lato del
+-- browser. Quella copia resta: sono due mondi, e non esiste un posto solo dove
+-- possano stare tutti e due.
+create or replace function public.genera_codice_invito()
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  alfabeto constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  v_codice text;
+begin
+  loop
+    select string_agg(substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1), '')
+      into v_codice from generate_series(1, 6);
+    exit when not exists (select 1 from public.campaigns where invite_code = v_codice);
+  end loop;
+  return v_codice;
+end $$;
+
+-- Nessun grant: la chiamano solo la migrazione e crea_campagna, che gira come
+-- proprietario. Da fuori non serve a niente.
+revoke all on function public.genera_codice_invito() from public;
+
 -- ---------------------------------------------------------------------------
 -- Migrazione: il tavolo che c'era diventa la prima campagna
 -- ---------------------------------------------------------------------------
 
--- Guardata da `exists (select 1 from characters)`: su un database nuovo non c'è
--- niente da salvare, quindi non si inventa una campagna e chi entra usa la
--- schermata d'ingresso. Su questo database invece i dati ci sono e vanno
--- raccolti sotto una campagna, altrimenti il `set not null` qui sotto fallisce.
+-- Il tavolo che c'era diventa la prima campagna, e succede **una volta sola**.
+--
+-- La guardia è «esiste un dato da salvare», non «esiste un membro»: su un
+-- database nuovo dove il proprietario si è già registrato ma non ha ancora
+-- creato niente, creare una campagna d'ufficio ce lo chiuderebbe dentro da
+-- giocatore, senza più poter aprire la sua.
 do $$
 declare
-  alfabeto constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   v_id uuid;
-  v_codice text;
+  v_creata boolean := false;
   t text;
 begin
   select id into v_id from public.campaigns order by created_at limit 1;
 
-  if v_id is null and exists (select 1 from public.characters) then
-    loop
-      select string_agg(substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1), '')
-        into v_codice from generate_series(1, 6);
-      exit when not exists (select 1 from public.campaigns where invite_code = v_codice);
-    end loop;
-
+  if v_id is null and (
+       exists (select 1 from public.characters)
+    or exists (select 1 from public.encounters)
+    or exists (select 1 from public.manuals)
+    or exists (select 1 from public.session_notes)
+    or exists (select 1 from public.png_notes)
+  ) then
     insert into public.campaigns (name, invite_code, created_by)
     values (
       'La campagna',
-      v_codice,
+      public.genera_codice_invito(),
       (select user_id from public.members where role = 'dm' order by created_at limit 1)
     )
     returning id into v_id;
+    v_creata := true;
   end if;
 
-  if v_id is not null then
-    -- `where campaign_id is null` rende il blocco ripetibile e non tocca chi è
-    -- già stato assegnato a un tavolo.
+  -- `if v_creata`, e non `if v_id is not null`: alla seconda esecuzione del file
+  -- quella condizione sarebbe vera, e `where campaign_id is null` — che sembra
+  -- una guardia — pescherebbe esattamente chi si è appena registrato e non ha
+  -- ancora scelto un tavolo, mettendolo dentro questo. È il caso di ogni account
+  -- nuovo, DM ospite compreso.
+  if v_creata then
     update public.members set campaign_id = v_id where campaign_id is null;
 
     foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
@@ -313,8 +346,9 @@ create policy characters_insert on public.characters
     campaign_id = public.my_campaign() and owner_id = auth.uid() and (kind = 'pg' or public.is_dm())
   );
 
--- Il campaign_id nel `with check` fa un secondo lavoro oltre a quello ovvio:
--- impedisce di spostare una scheda nella campagna di un altro.
+-- Il `with check` impedisce a un giocatore di trasformare la propria scheda in
+-- PNG e sparire dalla vista del gruppo. Il campaign_id fa un secondo lavoro
+-- oltre a quello ovvio: impedisce di spostare una scheda nella campagna di un altro.
 drop policy if exists characters_update on public.characters;
 create policy characters_update on public.characters
   for update using (campaign_id = public.my_campaign() and (owner_id = auth.uid() or public.is_dm()))
@@ -350,7 +384,9 @@ drop policy if exists png_notes_insert on public.png_notes;
 create policy png_notes_insert on public.png_notes
   for insert with check (campaign_id = public.my_campaign() and author_id = auth.uid());
 
--- Nessuna politica di update, come prima: le note si aggiungono e si cancellano.
+-- Nessuna politica di update: le note si aggiungono e si cancellano, come quelle
+-- di sessione. Una nota modificabile può cambiare **dopo** che qualcuno l'ha
+-- letta, e a un tavolo è una cosa che si nota.
 drop policy if exists png_notes_delete on public.png_notes;
 create policy png_notes_delete on public.png_notes
   for delete using (campaign_id = public.my_campaign() and (author_id = auth.uid() or public.is_dm()));
@@ -481,9 +517,7 @@ security definer
 set search_path = public
 as $$
 declare
-  alfabeto constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   v_nome text := nullif(btrim(p_nome), '');
-  v_codice text;
   v_id uuid;
 begin
   if auth.uid() is null then
@@ -499,23 +533,17 @@ begin
     raise exception 'Sei già in una campagna.' using errcode = 'P0001';
   end if;
 
-  loop
-    select string_agg(substr(alfabeto, 1 + floor(random() * length(alfabeto))::int, 1), '')
-      into v_codice from generate_series(1, 6);
-    exit when not exists (select 1 from public.campaigns where invite_code = v_codice);
-  end loop;
-
   insert into public.campaigns (name, invite_code, created_by)
-  values (left(v_nome, 60), v_codice, auth.uid())
+  values (left(v_nome, 60), public.genera_codice_invito(), auth.uid())
   returning id into v_id;
 
   update public.members set campaign_id = v_id, role = 'dm' where user_id = auth.uid();
   if not found then
-    raise exception 'Account senza riga in members.' using errcode = 'P0002';
+    raise exception 'Il tuo account non è configurato: rifai l''accesso.' using errcode = 'P0002';
   end if;
 
   -- Il raise qui sopra annulla anche la insert: la funzione è una transazione.
-  return v_codice;
+  return (select invite_code from public.campaigns where id = v_id);
 end $$;
 
 -- Entra in un tavolo esistente, sempre da giocatore.
@@ -546,6 +574,10 @@ begin
 
   -- Il ruolo è scritto qui, non passato da fuori: chi entra col codice è un giocatore.
   update public.members set campaign_id = camp.id, role = 'player' where user_id = auth.uid();
+  if not found then
+    raise exception 'Il tuo account non è configurato: rifai l''accesso.' using errcode = 'P0002';
+  end if;
+
   return camp.name;
 end $$;
 
@@ -604,11 +636,15 @@ create policy manuali_read on storage.objects
     )
   );
 
--- ponytail: is_dm() secco, non ristretto alla campagna. `eliminaManuale`
--- cancella la riga prima del file, quindi un `exists` su manuals qui fallirebbe
--- sempre. Il tetto: il DM di un altro tavolo può cancellare un PDF di questo se
--- ne indovina il percorso `<uuid>/<slug>.pdf`, che la policy di lettura qui
--- sopra gli impedisce di elencare. È lo stesso tetto già accettato per i ritratti.
+-- ponytail: is_dm() secco, non ristretto alla campagna. `eliminaManuale` cancella
+-- la riga prima del file, quindi un `exists` su manuals qui non troverebbe mai
+-- niente; e un `not exists` non stringerebbe, perché quella sottoquery gira sotto
+-- RLS come il chiamante e le righe altrui non le vede comunque. Stringere davvero
+-- vorrebbe dire un'altra funzione `security definer` che dal percorso risale alla
+-- campagna: è una scelta, non un vincolo, e per questo rischio non vale.
+-- Il tetto: il DM di un altro tavolo può cancellare un PDF di questo se ne
+-- indovina il percorso `<uuid>/<slug>.pdf`, che la policy di lettura qui sopra
+-- gli impedisce di elencare. Stesso tetto già accettato per i ritratti.
 drop policy if exists manuali_write on storage.objects;
 create policy manuali_write on storage.objects
   for insert with check (bucket_id = 'manuali' and public.is_dm());
