@@ -13,3 +13,4 @@ import "./game/d20.check.ts";
 import "./lib/manual-index.check.ts";
 import "./lib/wiki.check.ts";
 import "./lib/portrait.check.ts";
+import "./lib/campagna.check.ts";
