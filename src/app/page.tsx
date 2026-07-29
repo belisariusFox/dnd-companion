@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { creaPersonaggio, esci } from "@/app/actions";
+import { SenzaCampagna } from "@/components/campagna";
 import { CreaPersonaggio } from "@/components/create-character";
 import { RiposoParty } from "@/components/party-rest";
 import { Realtime } from "@/components/realtime";
@@ -8,15 +9,24 @@ import { Avatar, ConditionPill, sign } from "@/components/ui";
 import { classInfo } from "@/game/character.ts";
 import { activeCombatant } from "@/game/encounter.ts";
 import { armorClass, initiative, maxHp, passivePerception, totalLevel } from "@/game/rules.ts";
-import { activeEncounter, currentMember, listCharacters } from "@/lib/data";
+import { activeEncounter, currentCampaign, currentMember, listCharacters } from "@/lib/data";
 
 export default async function PartyPage() {
-  const [member, characters, scontro] = await Promise.all([
-    currentMember(),
+  const member = await currentMember();
+
+  // Chi non ha ancora un tavolo si ferma qui, ed è l'unico controllo di tutta
+  // l'app: la navigazione vive in questa pagina, quindi senza campagna non c'è
+  // un link da cliccare, e le altre pagine sarebbero comunque vuote per RLS.
+  // Metterlo nel proxy costerebbe una query su ogni richiesta, incluse le RSC,
+  // per un caso che capita una volta per persona.
+  if (!member?.campaign_id) return <SenzaCampagna nome={member?.display_name || "tu"} />;
+
+  const [characters, scontro, campagna] = await Promise.all([
     listCharacters(),
     activeEncounter(),
+    currentCampaign(),
   ]);
-  const isDm = member?.role === "dm";
+  const isDm = member.role === "dm";
   const diTurno = scontro ? activeCombatant(scontro) : null;
 
   return (
@@ -25,8 +35,16 @@ export default async function PartyPage() {
 
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b-2 border-ink pb-4">
         <div>
-          <p className="label-caps">{isDm ? "Vista Dungeon Master" : "Il gruppo"}</p>
+          <p className="label-caps">{campagna?.name ?? (isDm ? "Vista Dungeon Master" : "Il gruppo")}</p>
           <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Party</h1>
+          {/* Solo al DM: è lui che invita, e a un giocatore il codice non serve
+              a niente — non può creare account per nessuno. */}
+          {isDm && campagna ? (
+            <p className="mt-1 text-[0.8125rem] text-ink-muted" data-print="hide">
+              Codice d&apos;invito{" "}
+              <span className="font-mono tracking-[0.2em] text-ink">{campagna.invite_code}</span>
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2" data-print="hide">
           {/* Quando c'è uno scontro il collegamento dice già di chi è il turno. */}
@@ -89,7 +107,7 @@ export default async function PartyPage() {
             const hp = maxHp(c);
             const ratio = hp.value > 0 ? c.hp.current / hp.value : 0;
             // Stessa regola della RLS: chi non può scrivere vede i numeri, non i controlli.
-            const canEdit = isDm || row.owner_id === member?.user_id;
+            const canEdit = isDm || row.owner_id === member.user_id;
 
             return (
               <li key={row.id} className="border-b border-rule py-3">

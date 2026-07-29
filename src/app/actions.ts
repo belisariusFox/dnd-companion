@@ -66,6 +66,7 @@ import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
 import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
 import { BUCKET_MANUALI } from "@/lib/storage";
+import { LUNGHEZZA_CODICE, normalizzaCodice } from "@/lib/campagna";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -1092,7 +1093,7 @@ export async function estraiIndice(id: string): Promise<StatoManuale> {
   };
 }
 
-/** Via la riga e, se il PDF stava nel bucket, anche il file: non serve a nessuno. */
+/** Via il file e poi la riga: se lo storage fallisce, il manuale resta intero. */
 export async function eliminaManuale(id: string) {
   const supabase = await supabaseServer();
   const { data: manuale } = await supabase
@@ -1101,14 +1102,66 @@ export async function eliminaManuale(id: string) {
     .eq("id", id)
     .maybeSingle();
 
+  // Prima il file, e non dopo. `manuali_read` ora cerca la riga in `manuals`, e
+  // la Storage API cancella con `delete ... returning`: in Postgres un
+  // `returning` applica anche le policy di select, quindi con la riga già
+  // sparita non c'è più niente che combaci e il PDF resterebbe nel bucket senza
+  // che nessuno se ne accorga.
+  if (manuale?.storage_path) {
+    const { error: erroreFile } = await supabase.storage
+      .from(BUCKET_MANUALI)
+      .remove([manuale.storage_path]);
+    if (erroreFile) throw new Error(`Rimozione del PDF fallita: ${erroreFile.message}`);
+  }
+
   const { data, error } = await supabase.from("manuals").delete().eq("id", id).select("id");
   if (error) throw new Error(`Rimozione fallita: ${soloIlDm(error, "rimuovere i manuali")}`);
   if (!data?.length) throw new Error("Rimozione fallita: solo il DM può rimuovere i manuali.");
 
-  if (manuale?.storage_path) {
-    await supabase.storage.from(BUCKET_MANUALI).remove([manuale.storage_path]);
-  }
-
   revalidatePath("/manuali");
   redirect("/manuali");
+}
+
+export type StatoCampagna = { errore?: string };
+
+/**
+ * Il ruolo di DM lo assegna `crea_campagna` dentro il database, non questa
+ * funzione: `members_update_self` vieta di cambiarsi il ruolo, ed è la policy
+ * che impedisce a un giocatore di promuoversi. I messaggi d'errore sono già
+ * scritti in italiano dentro la funzione SQL, quindi qui si passano.
+ */
+export async function creaCampagna(
+  _prev: StatoCampagna,
+  formData: FormData,
+): Promise<StatoCampagna> {
+  const nome = String(formData.get("nome") ?? "").trim();
+  if (!nome) return { errore: "Serve un nome per la campagna." };
+
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc("crea_campagna", { p_nome: nome });
+  if (error) return { errore: error.message };
+
+  revalidatePath("/");
+  return {};
+}
+
+/** Chi entra col codice è un giocatore, e lo decide il database. */
+export async function entraInCampagna(
+  _prev: StatoCampagna,
+  formData: FormData,
+): Promise<StatoCampagna> {
+  // Normalizzato qui e non solo nel database: così «il codice è di sei
+  // caratteri» si dice subito, senza un viaggio fino a Supabase per sentirsi
+  // rispondere «Codice non valido» su una stringa che era giusta ma sporca.
+  const codice = normalizzaCodice(String(formData.get("codice") ?? ""));
+  if (codice.length !== LUNGHEZZA_CODICE) {
+    return { errore: `Il codice è di ${LUNGHEZZA_CODICE} caratteri.` };
+  }
+
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc("entra_campagna", { p_codice: codice });
+  if (error) return { errore: error.message };
+
+  revalidatePath("/");
+  return {};
 }
