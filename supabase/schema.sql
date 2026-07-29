@@ -3,8 +3,10 @@
 --
 -- Più tavoli nello stesso database, uno per persona: la tenancy è `campaign_id`
 -- confrontato con `my_campaign()`, in AND su ogni policy di ogni comando.
--- Stare in due campagne insieme non è previsto, ed è la scelta che tiene la RLS
--- leggibile a occhio: vedi docs/superpowers/specs/2026-07-29-campagne-design.md.
+-- Stare in due campagne insieme non è previsto: `my_campaign()` ritorna un
+-- singolo uuid scalare, e ogni policy del file lo confronta con `=`. Cambiarlo
+-- vuol dire riscrivere ogni policy di questo file, non aggiungerne una — vedi
+-- docs/superpowers/specs/2026-07-29-campagne-design.md.
 --
 -- ponytail: nessuno storico delle modifiche. Se servirà l'annulla su una scheda,
 -- basta una tabella character_versions con uno snapshot jsonb per salvataggio.
@@ -122,6 +124,14 @@ create index if not exists session_notes_created_idx on public.session_notes (cr
 --
 -- `on delete cascade` su png_id: cancellato il PNG spariscono le sue note, invece
 -- di restare appunti orfani su qualcuno che non esiste più.
+--
+-- `campaign_id` qui è denormalizzato: nessun vincolo lo lega a
+-- `characters.campaign_id` attraverso `png_id`. Un client scritto a mano
+-- potrebbe agganciare una nota della propria campagna a un `png_id` di
+-- un'altra, se ne indovinasse l'uuid — la riga resterebbe inconsistente.
+-- Non trapela niente (`png_rivelati()` non tocca le note, e `/incontrati`
+-- filtra per i PNG che può vedere), ma è un'incoerenza nei dati, non solo
+-- teorica.
 create table if not exists public.png_notes (
   id         uuid primary key default gen_random_uuid(),
   png_id     uuid not null references public.characters on delete cascade,
@@ -254,7 +264,24 @@ begin
   -- ancora scelto un tavolo, mettendolo dentro questo. È il caso di ogni account
   -- nuovo, DM ospite compreso.
   if v_creata then
-    update public.members set campaign_id = v_id where campaign_id is null;
+    -- Non «tutti i membri»: chi ha un account e nient'altro non è di questo
+    -- tavolo — è qualcuno invitato per provare il software, e arruolarlo qui
+    -- gli darebbe schede, PNG, note e manuali che non ha mai visto. Chi invece
+    -- ha creato anche solo un personaggio, o scritto una nota, c'era.
+    --
+    -- `created_by` è sempre incluso: senza, se nessuno passasse il controllo la
+    -- campagna resterebbe senza membri, e il codice invito è visibile solo a chi
+    -- è già dentro — nessuno potrebbe più entrarci.
+    update public.members m set campaign_id = v_id
+     where m.campaign_id is null
+       and (
+            m.user_id = (select c.created_by from public.campaigns c where c.id = v_id)
+         or exists (select 1 from public.characters    x where x.owner_id   = m.user_id)
+         or exists (select 1 from public.session_notes x where x.author_id  = m.user_id)
+         or exists (select 1 from public.png_notes     x where x.author_id  = m.user_id)
+         or exists (select 1 from public.manuals       x where x.added_by   = m.user_id)
+         or exists (select 1 from public.encounters    x where x.created_by = m.user_id)
+       );
 
     foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
       execute format('update public.%I set campaign_id = %L where campaign_id is null', t, v_id);
@@ -519,6 +546,7 @@ as $$
 declare
   v_nome text := nullif(btrim(p_nome), '');
   v_id uuid;
+  v_codice text;
 begin
   if auth.uid() is null then
     raise exception 'Serve una sessione.' using errcode = '42501';
@@ -535,7 +563,7 @@ begin
 
   insert into public.campaigns (name, invite_code, created_by)
   values (left(v_nome, 60), public.genera_codice_invito(), auth.uid())
-  returning id into v_id;
+  returning id, invite_code into v_id, v_codice;
 
   update public.members set campaign_id = v_id, role = 'dm' where user_id = auth.uid();
   if not found then
@@ -543,7 +571,7 @@ begin
   end if;
 
   -- Il raise qui sopra annulla anche la insert: la funzione è una transazione.
-  return (select invite_code from public.campaigns where id = v_id);
+  return v_codice;
 end $$;
 
 -- Entra in un tavolo esistente, sempre da giocatore.
@@ -581,6 +609,11 @@ begin
   return camp.name;
 end $$;
 
+-- A differenza di is_member() e is_dm(), my_campaign() qui viene revocata
+-- all'anon: oggi è invisibile, perché src/proxy.ts rimanda ogni richiesta senza
+-- sessione a /login. Il giorno in cui esistesse una rotta pubblica, una
+-- richiesta non autenticata prenderebbe «permission denied for function
+-- my_campaign()» invece di una lista vuota — non è un bug, è questa riga.
 revoke all on function public.my_campaign(), public.crea_campagna(text), public.entra_campagna(text) from public;
 grant execute on function public.my_campaign(), public.crea_campagna(text), public.entra_campagna(text) to authenticated;
 

@@ -1093,7 +1093,7 @@ export async function estraiIndice(id: string): Promise<StatoManuale> {
   };
 }
 
-/** Via la riga e, se il PDF stava nel bucket, anche il file: non serve a nessuno. */
+/** Via il file e poi la riga: se lo storage fallisce, il manuale resta intero. */
 export async function eliminaManuale(id: string) {
   const supabase = await supabaseServer();
   const { data: manuale } = await supabase
@@ -1102,13 +1102,21 @@ export async function eliminaManuale(id: string) {
     .eq("id", id)
     .maybeSingle();
 
+  // Prima il file, e non dopo. `manuali_read` ora cerca la riga in `manuals`, e
+  // la Storage API cancella con `delete ... returning`: in Postgres un
+  // `returning` applica anche le policy di select, quindi con la riga già
+  // sparita non c'è più niente che combaci e il PDF resterebbe nel bucket senza
+  // che nessuno se ne accorga.
+  if (manuale?.storage_path) {
+    const { error: erroreFile } = await supabase.storage
+      .from(BUCKET_MANUALI)
+      .remove([manuale.storage_path]);
+    if (erroreFile) throw new Error(`Rimozione del PDF fallita: ${erroreFile.message}`);
+  }
+
   const { data, error } = await supabase.from("manuals").delete().eq("id", id).select("id");
   if (error) throw new Error(`Rimozione fallita: ${soloIlDm(error, "rimuovere i manuali")}`);
   if (!data?.length) throw new Error("Rimozione fallita: solo il DM può rimuovere i manuali.");
-
-  if (manuale?.storage_path) {
-    await supabase.storage.from(BUCKET_MANUALI).remove([manuale.storage_path]);
-  }
 
   revalidatePath("/manuali");
   redirect("/manuali");
