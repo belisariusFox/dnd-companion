@@ -66,6 +66,7 @@ import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
 import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
 import { BUCKET_MANUALI } from "@/lib/storage";
+import { LUNGHEZZA_CODICE, normalizzaCodice } from "@/lib/campagna";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -1111,4 +1112,48 @@ export async function eliminaManuale(id: string) {
 
   revalidatePath("/manuali");
   redirect("/manuali");
+}
+
+export type StatoCampagna = { errore?: string };
+
+/**
+ * Il ruolo di DM lo assegna `crea_campagna` dentro il database, non questa
+ * funzione: `members_update_self` vieta di cambiarsi il ruolo, ed è la policy
+ * che impedisce a un giocatore di promuoversi. I messaggi d'errore sono già
+ * scritti in italiano dentro la funzione SQL, quindi qui si passano.
+ */
+export async function creaCampagna(
+  _prev: StatoCampagna,
+  formData: FormData,
+): Promise<StatoCampagna> {
+  const nome = String(formData.get("nome") ?? "").trim();
+  if (!nome) return { errore: "Serve un nome per la campagna." };
+
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc("crea_campagna", { p_nome: nome });
+  if (error) return { errore: error.message };
+
+  revalidatePath("/");
+  return {};
+}
+
+/** Chi entra col codice è un giocatore, e lo decide il database. */
+export async function entraInCampagna(
+  _prev: StatoCampagna,
+  formData: FormData,
+): Promise<StatoCampagna> {
+  // Normalizzato qui e non solo nel database: così «il codice è di sei
+  // caratteri» si dice subito, senza un viaggio fino a Supabase per sentirsi
+  // rispondere «Codice non valido» su una stringa che era giusta ma sporca.
+  const codice = normalizzaCodice(String(formData.get("codice") ?? ""));
+  if (codice.length !== LUNGHEZZA_CODICE) {
+    return { errore: `Il codice è di ${LUNGHEZZA_CODICE} caratteri.` };
+  }
+
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc("entra_campagna", { p_codice: codice });
+  if (error) return { errore: error.message };
+
+  revalidatePath("/");
+  return {};
 }
