@@ -312,11 +312,16 @@ create policy manuali_read on storage.objects
 di spostare i file già caricati con l'API di storage — una migrazione manuale
 fuori dal file SQL, che è il tipo di passo che si dimentica.
 
-`manuali_write` resta `is_dm()`. `manuali_remove` **anche**, ed è una scelta
-obbligata: `eliminaManuale` cancella prima la riga in `manuals` e poi il file,
-quindi una policy che cerca la riga fallirebbe sempre. Invertire l'ordine è
-peggio — un file rimosso e una riga rimasta è un manuale rotto nell'elenco,
-mentre una riga rimossa e un file rimasto è solo spazio occupato.
+`manuali_write` resta `is_dm()`. `manuali_remove` **anche**: `manuali_read` ora
+cerca la riga in `manuals`, e la Storage API cancella con `delete ... returning`,
+che in Postgres applica anche le policy di select. Per questo `eliminaManuale`
+cancella **prima il file e poi la riga**: con l'ordine opposto, alla cancellazione
+dello storage la riga sarebbe già sparita, `manuali_read` non troverebbe più
+niente da far combaciare, e il PDF resterebbe nel bucket senza che nessuno se ne
+accorga. Invertendo l'ordine e controllando l'errore della `remove()` il rischio
+sparisce: se lo storage fallisce, la funzione si ferma lì e il manuale resta
+intero (riga e file); se lo storage riesce, la riga si può cancellare — è lo
+stesso DM, la stessa campagna, una policy già soddisfatta un istante prima.
 
 Il tetto che ne resta: il DM di un'altra campagna può cancellare un PDF di questa
 **se ne indovina il percorso**, che è `<uuid>/<slug>.pdf` e non è elencabile,
