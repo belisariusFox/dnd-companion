@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { creaPersonaggio, esci } from "@/app/actions";
+import { creaPersonaggio } from "@/app/actions";
 import { SenzaCampagna } from "@/components/campagna";
 import { CreaPersonaggio } from "@/components/create-character";
 import { RiposoParty } from "@/components/party-rest";
@@ -46,6 +46,9 @@ export default async function PartyPage() {
             </p>
           ) : null}
         </div>
+        {/* Le sezioni stanno nella barra in alto: qui resta solo ciò che la barra
+            non sa dire — lo stato dello scontro — e ciò che è un'azione, non un
+            collegamento. */}
         <div className="flex items-center gap-2" data-print="hide">
           {/* Quando c'è uno scontro il collegamento dice già di chi è il turno. */}
           <Link
@@ -58,38 +61,8 @@ export default async function PartyPage() {
           >
             {diTurno ? `Turno: ${diTurno.name}` : scontro ? "Combattimento in corso" : "Combattimento"}
           </Link>
-          <Link
-            href="/incontrati"
-            className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
-          >
-            Incontrati
-          </Link>
-          <Link
-            href="/manuali"
-            className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
-          >
-            Manuali
-          </Link>
-          {/* Solo al DM: la pagina rimanda comunque i giocatori al party, ma un
-              link che porta a un rimbalzo è un link che non va mostrato. */}
-          {isDm ? (
-            <Link
-              href="/png"
-              className="flex min-h-11 items-center rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
-            >
-              PNG
-            </Link>
-          ) : null}
           {/* Il recupero di fine sessione su sei schede, in un colpo solo. */}
           {isDm && characters.length > 0 ? <RiposoParty /> : null}
-          <form action={esci}>
-            <button
-              type="submit"
-              className="min-h-11 rounded-md border border-rule-strong px-3 text-[0.875rem] font-semibold transition-colors duration-150 hover:border-accent hover:text-accent"
-            >
-              Esci
-            </button>
-          </form>
         </div>
       </header>
 

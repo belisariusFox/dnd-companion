@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { NotePng } from "@/components/note-png";
 import { Avatar } from "@/components/ui";
 import { currentMember, listMembers, listNotePng, listPngRivelati } from "@/lib/data";
@@ -31,13 +30,7 @@ export default async function IncontratiPage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 sm:px-6">
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <Link
-          href="/"
-          className="label-caps inline-block transition-colors duration-150 hover:text-accent"
-        >
-          ← Party
-        </Link>
-        <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Incontrati</h1>
+        <h1 className="text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Incontrati</h1>
         <p className="mt-1 max-w-[60ch] text-[0.9375rem] text-ink-muted">
           Chi avete conosciuto, con quello che il DM ha deciso di raccontarvi.
         </p>

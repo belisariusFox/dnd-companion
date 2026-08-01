@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CharacterSheet } from "@/components/character-sheet";
 import { Realtime } from "@/components/realtime";
@@ -25,14 +24,6 @@ export default async function SchedaPage({ params }: { params: Promise<{ id: str
       {/* Le schede cambiano dal tavolo, e il turno cambia sul laptop del DM. */}
       <Realtime />
       <Realtime table="encounters" />
-
-      <Link
-        href="/"
-        data-print="hide"
-        className="label-caps mb-4 inline-block transition-colors duration-150 hover:text-accent"
-      >
-        ← Party
-      </Link>
 
       {/* La chiave rimonta il contatore PF quando arriva una modifica da un altro dispositivo. */}
       <CharacterSheet

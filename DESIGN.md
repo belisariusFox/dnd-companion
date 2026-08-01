@@ -85,6 +85,7 @@ I numeri sono sempre tabulari. Le etichette in maiuscoletto letterspaziato sono 
 - **Riga tiro** — nome, bonus grande, area di tap che lancia. Il risultato appare in linea, non in un modale.
 - **Blocco condizione** — pillola con nome per esteso, mai solo icona o colore.
 - **Tracker iniziativa** — lista riordinabile, riga attiva marcata da barra piena all'accento **e** dal nome in grassetto.
+- **Barra dell'app** — fissa in alto, hairline sotto, fondo `--paper` pieno. A sinistra la marca, che riporta al Party da qualsiasi pagina: il ritorno più frequente resta a un tocco. Da 1024px le sezioni stanno in chiaro; sotto — telefono e tablet in verticale, dove sei bersagli da 44px non entrano — un bottone a tre trattini apre un pannello da destra (`<dialog>` nativo: Esc, focus e fondo inerte li fa il browser). Voce corrente marcata da barra all'accento **e** grassetto. Compare solo a chi è a un tavolo, e le voci da DM solo al DM. In stampa sparisce.
 - **Bottoni** — primario pieno accento; secondario contorno `--rule-strong` su carta; terziario solo testo. Raggio 6px, uniforme. Niente ombre.
 - **Input** — fondo `--paper-sunken`, senza bordo, hairline sotto; il focus alza l'hairline ad accento 2px.
 
