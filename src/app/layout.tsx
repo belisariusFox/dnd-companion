@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Literata } from "next/font/google";
+import { Footer } from "@/components/footer";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -32,7 +33,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="it" className={`${bricolage.variable} ${literata.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        <Footer />
+      </body>
     </html>
   );
 }
