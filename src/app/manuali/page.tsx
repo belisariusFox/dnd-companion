@@ -23,13 +23,7 @@ export default async function ManualiPage({
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-6">
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <Link
-          href="/"
-          data-print="hide"
-          className="label-caps inline-block transition-colors duration-150 hover:text-accent"
-        >
-          ← Party
-        </Link>
+        <p className="label-caps">Scaffale del tavolo</p>
         <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Manuali</h1>
         <p className="mt-1 text-[0.9375rem] text-ink-muted">
           PDF consultabili al tavolo, con l&apos;indice che salta alla pagina.

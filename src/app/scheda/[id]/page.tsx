@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CharacterSheet } from "@/components/character-sheet";
 import { Realtime } from "@/components/realtime";
@@ -26,14 +25,6 @@ export default async function SchedaPage({ params }: { params: Promise<{ id: str
           Un componente solo per entrambe: due `<Realtime>` avrebbero due timer,
           e un evento per tabella tornerebbe a fare due refresh invece di uno. */}
       <Realtime tabelle="characters,encounters" />
-
-      <Link
-        href="/"
-        data-print="hide"
-        className="label-caps mb-4 inline-block transition-colors duration-150 hover:text-accent"
-      >
-        ← Party
-      </Link>
 
       {/* La chiave rimonta il contatore PF quando arriva una modifica da un altro dispositivo. */}
       <CharacterSheet

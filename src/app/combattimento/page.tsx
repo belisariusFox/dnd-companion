@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { avviaScontro } from "@/app/actions";
 import { EncounterBoard } from "@/components/encounter-board";
 import { Realtime } from "@/components/realtime";
@@ -36,14 +35,7 @@ export default async function CombattimentoPage() {
       <Realtime tabelle="encounters" />
 
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <Link
-          href="/"
-          data-print="hide"
-          className="label-caps inline-block transition-colors duration-150 hover:text-accent"
-        >
-          ← Party
-        </Link>
-        <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">
+        <h1 className="text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">
           {scontro ? scontro.name : "Combattimento"}
         </h1>
       </header>
