@@ -22,9 +22,10 @@ export default async function SchedaPage({ params }: { params: Promise<{ id: str
     // Spazio in fondo per la barra fissa del telefono: senza, l'ultima riga
     // della scheda finisce sotto i pulsanti dei punti ferita.
     <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-32 sm:px-6 lg:pb-16">
-      {/* Le schede cambiano dal tavolo, e il turno cambia sul laptop del DM. */}
-      <Realtime />
-      <Realtime table="encounters" />
+      {/* Le schede cambiano dal tavolo, e il turno cambia sul laptop del DM.
+          Un componente solo per entrambe: due `<Realtime>` avrebbero due timer,
+          e un evento per tabella tornerebbe a fare due refresh invece di uno. */}
+      <Realtime tabelle="characters,encounters" />
 
       <Link
         href="/"

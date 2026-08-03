@@ -33,7 +33,7 @@ export default async function CombattimentoPage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 sm:px-6">
       {/* Il turno cambia sul laptop del DM e deve comparire sui telefoni. */}
-      <Realtime table="encounters" />
+      <Realtime tabelle="encounters" />
 
       <header className="mb-6 border-b-2 border-ink pb-4">
         <Link

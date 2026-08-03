@@ -570,7 +570,7 @@ git commit -m "perf: il bestiario (51 KB) non arriva più sul telefono dei gioca
 
 ## Cosa resta fuori, e va detto
 
-- **Debounce del `router.refresh()` in `src/components/realtime.tsx`.** In uno scontro ogni tocco di PF rifà l'albero RSC su tutti i dispositivi. È un problema vero, ma è un sintomo diverso da quelli in questa spec e va misurato prima di essere curato.
+- ~~**Debounce del `router.refresh()` in `src/components/realtime.tsx`.**~~ Era fuori piano, poi misurato e fatto in coda. La causa non era «ogni tocco di PF»: la scrittura è già sotto debounce in `hp-track.tsx:26`. Il caso vero è `riposoLungoParty` (`actions.ts:823`), che aggiorna le schede in un ciclo — sei PG, sei eventi ravvicinati, sei giri RSC su ogni dispositivo. Misurato sul build di produzione: sei `router.refresh()` diretti fanno sei giri RSC (Next non li unisce), sei eventi con la pausa ne fanno uno.
 - **`unstable_instant` e `cacheComponents`.** Motivo in cima a questo piano.
 - **`/login`, `/scheda/[id]/crea`, `/scheda/[id]/modifica`.** Ereditano lo scheletro «Party» dal `loading.tsx` root. Se al tavolo stona, sono cinque righe per rotta.
 - **`srd-text.generated.ts` (93 KB).** Già caricato a richiesta da `use-testo-srd.ts` — è il modello che questo piano copia, non un problema aperto.
