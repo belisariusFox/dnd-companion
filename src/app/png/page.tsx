@@ -30,13 +30,7 @@ export default async function PngPage() {
   return (
     <main className="mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-6">
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <Link
-          href="/"
-          className="label-caps inline-block transition-colors duration-150 hover:text-accent"
-        >
-          ← Party
-        </Link>
-        <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">PNG</h1>
+        <h1 className="text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">PNG</h1>
         <p className="mt-1 max-w-[60ch] text-[0.9375rem] text-ink-muted">
           Li vedi solo tu. Hanno una scheda come i personaggi, quindi entrano nel combattimento coi
           loro numeri e restano fra una sessione e l&apos;altra — al contrario dei mostri
