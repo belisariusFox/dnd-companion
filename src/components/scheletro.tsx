@@ -20,20 +20,27 @@ export function Barra({ className = "" }: { className?: string }) {
 
 export function Scheletro({
   titolo,
-  indietro = true,
+  occhiello = false,
   sottotitolo = false,
   larghezza = "max-w-4xl",
   righe = 5,
 }: {
   titolo: string;
   /**
-   * `false` su `/`, che è la pagina Party e quindi non ha un link per tornarci:
-   * lì sopra il titolo c'è il nome della campagna, che non si sa prima di aver
-   * letto il database, e al suo posto va una barra. Scriverci «← Party» farebbe
-   * saltare la riga all'arrivo dei dati — cioè esattamente il difetto che questo
-   * componente esiste per evitare.
+   * La riga sopra il titolo, che ogni pagina ha in una forma diversa:
+   *
+   * - una **stringa** quando il testo è fisso e si sa già («Scaffale del tavolo»
+   *   su `/manuali`): si scrive quello vero, e all'arrivo dei dati non cambia;
+   * - `true` quando esiste ma dipende dal database (il nome della campagna su
+   *   `/`): al suo posto va una barra, perché scriverci qualcosa di inventato
+   *   farebbe saltare la riga — il difetto che questo componente esiste per evitare;
+   * - `false` quando la pagina non ce l'ha (`/combattimento`), e allora il titolo
+   *   non prende nemmeno il `mt-1`, come nell'intestazione vera.
+   *
+   * Il link «← Party» qui non c'è più per nessuna: sta nella `<Nav>` del layout,
+   * che resta sullo schermo durante il caricamento.
    */
-  indietro?: boolean;
+  occhiello?: string | boolean;
   /** Le pagine che hanno una riga di spiegazione sotto il titolo, per non far scendere la lista. */
   sottotitolo?: boolean;
   /** La stessa `max-w-*` della pagina vera, o il contenuto salterebbe di larghezza all'arrivo. */
@@ -44,12 +51,13 @@ export function Scheletro({
   return (
     <main className={`mx-auto w-full ${larghezza} px-4 pt-6 pb-16 sm:px-6`}>
       <header className="mb-6 border-b-2 border-ink pb-4">
-        {indietro ? (
-          <span className="label-caps">← Party</span>
-        ) : (
-          <Barra className="h-3 w-28" />
-        )}
-        <h1 className="mt-1 text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">{titolo}</h1>
+        {typeof occhiello === "string" ? <p className="label-caps">{occhiello}</p> : null}
+        {occhiello === true ? <Barra className="h-3 w-28" /> : null}
+        <h1
+          className={`${occhiello === false ? "" : "mt-1 "}text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]`}
+        >
+          {titolo}
+        </h1>
         {sottotitolo ? <Barra className="mt-2 h-3.5 w-64 max-w-full" /> : null}
       </header>
 

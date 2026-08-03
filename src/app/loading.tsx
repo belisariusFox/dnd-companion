@@ -7,5 +7,7 @@ import { Scheletro } from "@/components/scheletro";
  * una stona, si aggiunge il suo `loading.tsx`: cinque righe, senza toccare altro.
  */
 export default function Loading() {
-  return <Scheletro titolo="Party" indietro={false} larghezza="max-w-4xl" />;
+  // `occhiello` a barra: sopra «Party» c'è il nome della campagna, che si sa
+  // solo dopo aver letto il database.
+  return <Scheletro titolo="Party" occhiello larghezza="max-w-4xl" />;
 }
