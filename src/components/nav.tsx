@@ -20,7 +20,7 @@ import { esci } from "@/app/actions";
 const VOCI = [
   { href: "/", label: "Party", esatto: true },
   { href: "/combattimento", label: "Combattimento" },
-  { href: "/incontrati", label: "Incontrati" },
+  { href: "/incontrati", label: "Incontri" },
   { href: "/manuali", label: "Manuali" },
   // La pagina rimanda comunque i giocatori al party, ma un link che porta a un
   // rimbalzo è un link che non va mostrato.

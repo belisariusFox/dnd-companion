@@ -31,7 +31,7 @@ export default async function IncontratiPage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 sm:px-6">
       <header className="mb-6 border-b-2 border-ink pb-4">
-        <h1 className="text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Incontrati</h1>
+        <h1 className="text-[1.75rem] leading-tight font-bold sm:text-[2.25rem]">Incontri</h1>
         <p className="mt-1 max-w-[60ch] text-[0.9375rem] text-ink-muted">
           Chi avete conosciuto, con quello che il DM ha deciso di raccontarvi.
         </p>
@@ -39,7 +39,7 @@ export default async function IncontratiPage() {
 
       {png.length === 0 ? (
         <p className="max-w-[60ch] border-t-2 border-rule-strong pt-4 font-prose text-[1.0625rem] leading-relaxed">
-          Non avete ancora incontrato nessuno — o almeno, nessuno che valga la pena ricordare. Man
+          Non avete ancora incontrato nessuno, o almeno, nessuno che valga la pena ricordare. Man
           mano che conoscete qualcuno, comparirà qui.
         </p>
       ) : (

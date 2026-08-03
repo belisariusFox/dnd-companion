@@ -72,7 +72,7 @@ export function Rivelato({ id, attivo }: { id: string; attivo: boolean }) {
       aria-pressed={acceso}
       title={
         acceso
-          ? "Il party lo vede in «Incontrati»: ritratto, nome, specie e note pubbliche. I numeri no."
+          ? "Il party lo vede in «Incontri»: ritratto, nome, specie e note pubbliche. I numeri no."
           : "Il party non sa che esiste."
       }
       className={`label-caps min-h-11 shrink-0 rounded-md border px-2.5 transition-colors duration-150 ${
