@@ -37,10 +37,34 @@ export default async function IncontratiPage() {
         </p>
       </header>
 
+      {/* Vuota, questa pagina dice due cose diverse a seconda di chi guarda. Al
+          party è una promessa: prima o poi si riempie. Al DM è una cosa da fare,
+          e senza dirgliela resterebbe a fissare la stessa frase d'attesa di un
+          giocatore — su una pagina che si riempie solo se agisce lui. */}
       {png.length === 0 ? (
         <p className="max-w-[60ch] border-t-2 border-rule-strong pt-4 font-prose text-[1.0625rem] leading-relaxed">
-          Non avete ancora incontrato nessuno, o almeno, nessuno che valga la pena ricordare. Man
-          mano che conoscete qualcuno, comparirà qui.
+          {io?.role === "dm" ? (
+            <>
+              {/* Vale sia se PNG non ne esistono ancora, sia se ne esistono e
+                  nessuno è rivelato: sono due passi, e il messaggio li nomina
+                  entrambi invece di indovinare a che punto sei. */}
+              Il party non ha ancora conosciuto nessuno. I personaggi da fargli incontrare li crei
+              in{" "}
+              <Link
+                href="/png"
+                className="font-semibold underline decoration-rule-strong underline-offset-2 hover:text-accent"
+              >
+                PNG
+              </Link>
+              , e ognuno compare qui quando lo segni «rivelato». Il party ne vede ritratto, nome,
+              specie e le note che gli lasci — i numeri no.
+            </>
+          ) : (
+            <>
+              Non avete ancora incontrato nessuno, o almeno, nessuno che valga la pena ricordare.
+              Man mano che conoscete qualcuno, comparirà qui.
+            </>
+          )}
         </p>
       ) : (
         <ul className="flex flex-col gap-4">
