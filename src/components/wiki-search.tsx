@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Field, inputClass } from "@/components/ui";
+import { useCercaWiki } from "@/components/use-ricerca-wiki";
 import { WIKI_CATEGORIES, wikiList, wikiUrl } from "@/lib/wiki";
-import { cercaWiki } from "@/lib/wiki-pages";
 
 /** Le categorie che hanno un elenco da sfogliare, in ordine di utilità al tavolo. */
 const ELENCHI = ["incantesimo", "talento", "oggetto", "mostro"] as const;
@@ -20,8 +20,11 @@ const ELENCHI = ["incantesimo", "talento", "oggetto", "mostro"] as const;
 export function WikiSearch({ iniziale = "" }: { iniziale?: string }) {
   const [query, setQuery] = useState(iniziale);
 
-  const voci = useMemo(() => cercaWiki(query), [query]);
+  // La soglia è la stessa sotto cui `cercaWiki` torna comunque vuoto: il modulo
+  // parte esattamente quando servirebbe, non prima.
   const cercando = query.trim().length >= 2;
+  const cerca = useCercaWiki(cercando);
+  const voci = useMemo(() => (cerca ? cerca(query) : []), [cerca, query]);
 
   return (
     <div className="flex flex-col gap-3" data-print="hide">
@@ -54,7 +57,15 @@ export function WikiSearch({ iniziale = "" }: { iniziale?: string }) {
         </ul>
       ) : null}
 
-      {cercando && voci.length === 0 ? (
+      {/* Fra il primo tasto e l'arrivo del chunk `voci` è vuoto. Senza questa
+          riga comparirebbe «Nessuna pagina con questo nome», che in quel
+          momento è falso: non è cosmetica, è la differenza fra «aspetta» e una
+          bugia. */}
+      {cercando && !cerca ? (
+        <p className="animate-pulse text-[0.9375rem] text-ink-muted">cerco…</p>
+      ) : null}
+
+      {cercando && cerca && voci.length === 0 ? (
         <p className="text-[0.9375rem] text-ink-muted">
           Nessuna pagina con questo nome.{" "}
           <a
