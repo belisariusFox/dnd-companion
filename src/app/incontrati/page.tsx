@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { NotePng } from "@/components/note-png";
 import { Avatar } from "@/components/ui";
 import { currentMember, listMembers, listNotePng, listPngRivelati } from "@/lib/data";
