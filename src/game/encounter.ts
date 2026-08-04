@@ -98,6 +98,11 @@ export type TurnStatus = {
   /** Nome di chi sta giocando adesso. */
   current: string | null;
   initiative: number;
+  /**
+   * Cosa ha già speso **questo** personaggio, non chi è di turno: la reazione si
+   * spende nel turno di un altro, quindi serve anche quando `mine` è falso.
+   */
+  usato: UsoTurno;
 };
 
 /** `null` se non c'è scontro o se questo personaggio non è in fila. */
@@ -117,6 +122,7 @@ export function turnStatus(e: Encounter | null, characterId: string): TurnStatus
     next: started && n > 1 && (e.turn + 1) % n === index,
     current: started ? e.combatants[e.turn].name : null,
     initiative: e.combatants[index].initiative,
+    usato: e.combatants[index].usato ?? {},
   };
 }
 
