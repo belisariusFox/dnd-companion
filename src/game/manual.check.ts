@@ -16,6 +16,7 @@ import {
   chiavePerEtichetta,
 } from "./manual.ts";
 import { abilityScore, saveBonus, skillBonus } from "./rules.ts";
+import { CLASS_FEATURES } from "./srd-data.generated.ts";
 import { SRD_TEXT } from "./srd-text.generated.ts";
 
 const make = (patch: Partial<Character>): Character => ({ ...emptyCharacter("test"), ...patch });
@@ -39,15 +40,31 @@ for (const id of Object.keys(BACKGROUNDS)) {
   for (const s of b.abilita) assert.ok(s in SKILLS, `${id}: abilità sconosciuta ${s}`);
 }
 
-// Ogni privilegio sta fra il 1° e il 20° livello, ha un nome, ha una chiave, e
-// quella chiave ha testo. Un testo vuoto è un <details> che si apre sul nulla, e
-// va scoperto qui e non a tavola.
+// Ogni privilegio sta fra il 1° e il 20° livello e ha un nome. Sulla chiave la
+// regola dipende da dove viene la classe, e vale nei due sensi:
+//
+// - dall'SRD → la chiave **ci deve essere** e deve avere testo. Un testo vuoto è
+//   un <details> che si apre sul nulla, e va scoperto qui e non a tavola;
+// - fuori dall'SRD (l'Artificiere, che è Unearthed Arcana) → la chiave **non ci
+//   deve essere**. Da wikidot si prendono solo i nomi: una chiave lì sarebbe un
+//   riferimento a un testo che non esiste.
+//
+// Distinguere invece di allentare: prima bastava «ha una chiave», e per far
+// passare l'Artificiere sarebbe stato comodo cancellare quella riga — perdendo
+// il controllo anche sulle dodici che una chiave devono averla.
 for (const id of Object.keys(CLASSES)) {
+  const daSrd = id in CLASS_FEATURES;
+
   for (const v of classFeatures(id, 20)) {
     assert.ok((v.level ?? 0) >= 1 && (v.level ?? 0) <= 20, `${id}: livello ${v.level} fuori scala`);
     assert.ok(v.name.trim().length > 0, `${id}: nome vuoto al livello ${v.level}`);
-    assert.ok(v.key, `${id}/${v.name}: voce senza chiave`);
-    assert.ok(SRD_TEXT[v.key!]?.trim(), `${id}/${v.name}: chiave ${v.key} senza testo`);
+
+    if (daSrd) {
+      assert.ok(v.key, `${id}/${v.name}: voce senza chiave`);
+      assert.ok(SRD_TEXT[v.key!]?.trim(), `${id}/${v.name}: chiave ${v.key} senza testo`);
+    } else {
+      assert.equal(v.key, undefined, `${id}/${v.name}: fuori SRD, una chiave non avrebbe testo`);
+    }
   }
 }
 
@@ -220,6 +237,18 @@ assert.ok(aasimar.tratti.length > 0, "l'Aasimar tiene i nomi dei tratti");
 assert.equal(aasimar.tratti[0].key, undefined, "senza chiave: non ha testo SRD");
 
 assert.equal(speciesTraits("marziano"), null, "specie inventata: null");
+
+// L'Artificiere sta all'SRD come l'Aasimar: non c'è, ed è Unearthed Arcana. Tiene
+// i nomi dei privilegi presi da wikidot, **senza** testo. Caso dichiarato, quindi
+// assert e non scoperta.
+const privilegiArtificiere = classFeatures("artificiere", 20);
+assert.ok(privilegiArtificiere.length > 0, "l'Artificiere tiene i nomi dei privilegi");
+assert.equal(privilegiArtificiere[0].key, undefined, "senza chiave: non ha testo SRD");
+assert.deepEqual(
+  classFeatures("artificiere", 2).map((f) => f.name),
+  ["Magical Tinkering", "Spellcasting", "Replicate Magic Item"],
+  "fino al livello 2, nell'ordine della tabella del wiki",
+);
 
 // Background: invariati, vengono da wikidot e coprono tutti 16.
 const origineAccolito = backgroundOf("accolito");

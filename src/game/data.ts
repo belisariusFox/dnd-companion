@@ -56,6 +56,28 @@ export const CASTER_LABEL: Record<CasterKind, string> = {
 };
 
 export const CLASSES = {
+  /**
+   * Unearthed Arcana del 17.12.2024, **non** il Manuale del Giocatore: è
+   * materiale di playtest, e i suoi numeri possono cambiare da un giorno
+   * all'altro. Le altre dodici vengono dal PHB 2024 e non si muovono.
+   *
+   * Mezzo lanciatore come Paladino e Ranger, con una differenza che qui non
+   * costa una riga di codice: l'Artificiere ha slot **già al livello 1**.
+   * `casterLevel` arrotonda i mezzi per eccesso (PHB 2024, multiclasse), quindi
+   * `ceil(1/2) = 1` glieli dà da sé — e la tabella che ne esce combacia con
+   * quella del wiki su tutti e venti i livelli. La verifica sta in
+   * `rules.check.ts`: se un giorno l'arrotondamento cambia, si scopre lì.
+   *
+   * Il wiki lo conferma anche per la multiclasse: «adding half your Artificer
+   * levels (round up)».
+   */
+  artificiere: {
+    label: "Artificiere",
+    hitDie: 8,
+    saves: ["cos", "int"],
+    caster: "half",
+    spellcastingAbility: "int",
+  },
   barbaro: {
     label: "Barbaro",
     hitDie: 12,

@@ -206,6 +206,45 @@ assert.equal(
 
 // Slot: Paladino 5 usa la riga 3 della tabella
 assert.deepEqual(spellSlots(make({ classes: [{ classId: "paladino", level: 5 }] })).slice(0, 3), [4, 2, 0]);
+
+// Artificiere: la tabella del wiki (UA 17.12.2024), copiata riga per riga.
+//
+// Non è zelo. L'Artificiere è l'unico mezzo lanciatore con slot già al livello 1,
+// e lo ottiene di riflesso dall'arrotondamento per eccesso invece che da una
+// regola scritta apposta: se un giorno qualcuno «correggesse» `casterLevel` in
+// `Math.floor`, Paladino e Ranger continuerebbero a sembrare giusti e solo
+// l'Artificiere si svuoterebbe. Venti righe di dati costano meno di quel giro.
+const SLOT_ARTIFICIERE: readonly (readonly number[])[] = [
+  [2, 0, 0, 0, 0], // 1
+  [2, 0, 0, 0, 0], // 2
+  [3, 0, 0, 0, 0], // 3
+  [3, 0, 0, 0, 0], // 4
+  [4, 2, 0, 0, 0], // 5
+  [4, 2, 0, 0, 0], // 6
+  [4, 3, 0, 0, 0], // 7
+  [4, 3, 0, 0, 0], // 8
+  [4, 3, 2, 0, 0], // 9
+  [4, 3, 2, 0, 0], // 10
+  [4, 3, 3, 0, 0], // 11
+  [4, 3, 3, 0, 0], // 12
+  [4, 3, 3, 1, 0], // 13
+  [4, 3, 3, 1, 0], // 14
+  [4, 3, 3, 2, 0], // 15
+  [4, 3, 3, 2, 0], // 16
+  [4, 3, 3, 3, 1], // 17
+  [4, 3, 3, 3, 1], // 18
+  [4, 3, 3, 3, 2], // 19
+  [4, 3, 3, 3, 2], // 20
+];
+for (const [i, attesi] of SLOT_ARTIFICIERE.entries()) {
+  assert.deepEqual(
+    spellSlots(make({ classes: [{ classId: "artificiere", level: i + 1 }] })).slice(0, 5),
+    attesi,
+    `Artificiere ${i + 1}`,
+  );
+}
+assert.equal(maxHp(make({ classes: [{ classId: "artificiere", level: 5 }] })).value, 8 + 4 * 5, "d8");
+assert.deepEqual(classInfo({ classId: "artificiere", level: 1 }).saves, ["cos", "int"]);
 assert.deepEqual(spellSlots(make({ classes: [{ classId: "barbaro", level: 5 }] })), new Array(9).fill(0));
 
 // Magia del Patto, separata dagli slot

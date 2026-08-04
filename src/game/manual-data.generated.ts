@@ -1,8 +1,20 @@
 // Generato da scripts/manual-data.ts — non modificare a mano.
 // Solo fatti presi dalle pagine di http://dnd2024.wikidot.com: nomi dei tratti, cosa concede un
 // background, pesi delle armature. Nessuna descrizione.
-// I privilegi di classe stanno in srd-data.generated.ts, dall'SRD sotto CC BY.
+// I privilegi di classe stanno in srd-data.generated.ts, dall'SRD sotto CC BY:
+// qui sotto ci sono solo quelli delle classi che l'SRD non copre.
 // Rigenera con: pnpm manuale:dati
+
+/**
+ * Privilegi delle classi fuori dall'SRD, per livello. Solo i nomi: senza `key`
+ * non c'è testo da mostrare, e il nome con il link al wiki vale più di niente.
+ */
+export const CLASS_FEATURES_EXTRA: Record<
+  string,
+  readonly { readonly level: number; readonly name: string }[]
+> = {
+  artificiere: [{ level: 1, name: "Magical Tinkering" }, { level: 1, name: "Spellcasting" }, { level: 2, name: "Replicate Magic Item" }, { level: 3, name: "Artificer Subclass" }, { level: 3, name: "Right Tool for the Job" }, { level: 4, name: "Ability Score Improvement" }, { level: 5, name: "Subclass feature" }, { level: 6, name: "Magic Item Tinker" }, { level: 7, name: "Flash of Genius" }, { level: 8, name: "Ability Score Improvement" }, { level: 9, name: "Subclass Feature" }, { level: 10, name: "Magic Item Adept" }, { level: 11, name: "Spell-Storing Item" }, { level: 12, name: "Ability Score Improvement" }, { level: 14, name: "Magic Item Savant" }, { level: 15, name: "Subclass Feature" }, { level: 16, name: "Ability Score Improvement" }, { level: 18, name: "Magic Item Master" }, { level: 19, name: "Epic Boon" }, { level: 20, name: "Soul of Artifice" }],
+};
 
 /** Tratti di specie, più taglia e velocità come li scrive il manuale. */
 export const SPECIES_TRAITS: Record<

@@ -17,7 +17,8 @@
  */
 
 import { writeFile } from "node:fs/promises";
-import { ARMORS, SKILLS, SPECIES, BACKGROUNDS } from "../src/game/data.ts";
+import { ARMORS, CLASSES, SKILLS, SPECIES, BACKGROUNDS } from "../src/game/data.ts";
+import { CLASS_FEATURES } from "../src/game/srd-data.generated.ts";
 import { wikiTerm } from "../src/lib/wiki.ts";
 
 const WIKI = "http://dnd2024.wikidot.com";
@@ -131,10 +132,65 @@ function nomiInGrassetto(corpo: string): string[] {
     .filter((n) => n && !n.endsWith(":"));
 }
 
-// I privilegi di classe non si prendono più da qui: vengono dall'SRD 5.2 (vedi
-// scripts/srd-data.ts), che è sotto CC BY 4.0 e porta anche il testo, mentre da
-// wikidot si potevano prendere solo i nomi e con provenienza incerta.
-// `SPECIES_TRAITS` invece resta: l'Aasimar non è nell'SRD e ripiega su questi.
+// I privilegi di classe non si prendono più da qui **quando l'SRD ce li ha**:
+// l'SRD 5.2 (vedi scripts/srd-data.ts) è sotto CC BY 4.0 e porta anche il testo,
+// mentre da wikidot si prendono solo i nomi e con provenienza incerta.
+// `SPECIES_TRAITS` resta per lo stesso motivo per cui torna il blocco qui sotto:
+// l'Aasimar non è nell'SRD e ripiega su questi.
+
+// --- Privilegi delle classi che l'SRD non ha -------------------------------
+//
+// Non è un ritorno indietro sulla decisione sopra: quella vale per le dodici del
+// PHB, che nell'SRD ci sono. L'Artificiere è Unearthed Arcana e nell'SRD non
+// entrerà finché non esce su un manuale vero — o si prendono i nomi da wikidot,
+// o quella classe resta senza privilegi. È il caso dell'Aasimar, non un'eccezione
+// nuova.
+//
+// L'elenco non è scritto a mano: è la differenza fra le classi dell'app e quelle
+// che l'SRD copre. Se un giorno l'Artificiere entra nell'SRD, questo blocco si
+// svuota da solo; se domani si aggiunge un'altra classe UA, la prende senza che
+// nessuno si ricordi di aggiornare una lista.
+
+/** Tabella «Level | Proficiency Bonus | Class Features» di una pagina di classe. */
+function privilegiDaTabella(corpo: string): { level: number; name: string }[] {
+  const out: { level: number; name: string }[] = [];
+
+  // `[\s\S]` e non `.` col flag `s`: il target di tsconfig.json è ES2017, dove
+  // quel flag non esiste ancora. Le celle vanno a capo, quindi servire deve.
+  for (const riga of corpo.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
+    const celle = [...riga[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => testo(c[1]));
+    // Esattamente tre: la tabella dei privilegi ha livello, bonus e nomi. Quella
+    // degli slot comincia anch'essa con un numero di livello, ma ha dieci colonne
+    // e senza questo controllo ci finirebbero dentro i suoi numeri come se fossero
+    // nomi di privilegi.
+    if (celle.length !== 3) continue;
+
+    const level = Number(celle[0]);
+    if (!Number.isInteger(level) || level < 1 || level > 20) continue;
+
+    for (const name of celle[2].split(",").map((s) => s.trim())) {
+      // I livelli senza privilegi il wiki li scrive «-».
+      if (name && name !== "-") out.push({ level, name });
+    }
+  }
+
+  return out;
+}
+
+const privilegiExtra: Record<string, { level: number; name: string }[]> = {};
+
+for (const [id, { label }] of Object.entries(CLASSES)) {
+  if (CLASS_FEATURES[id]) continue;
+
+  const percorso = wikiTerm(label);
+  if (!percorso) throw new Error(`nessuna pagina wiki per la classe ${id}`);
+
+  const privilegi = privilegiDaTabella(await pagina(percorso));
+  if (privilegi.length === 0) throw new Error(`${id}: nessun privilegio estratto`);
+
+  privilegiExtra[id] = privilegi;
+  console.log(`${id}: ${privilegi.length} privilegi (fuori SRD)`);
+}
 
 // --- Tratti di specie ------------------------------------------------------
 
@@ -266,8 +322,25 @@ await writeFile(
   `// Generato da scripts/manual-data.ts — non modificare a mano.
 // Solo fatti presi dalle pagine di ${WIKI}: nomi dei tratti, cosa concede un
 // background, pesi delle armature. Nessuna descrizione.
-// I privilegi di classe stanno in srd-data.generated.ts, dall'SRD sotto CC BY.
+// I privilegi di classe stanno in srd-data.generated.ts, dall'SRD sotto CC BY:
+// qui sotto ci sono solo quelli delle classi che l'SRD non copre.
 // Rigenera con: pnpm manuale:dati
+
+/**
+ * Privilegi delle classi fuori dall'SRD, per livello. Solo i nomi: senza \`key\`
+ * non c'è testo da mostrare, e il nome con il link al wiki vale più di niente.
+ */
+export const CLASS_FEATURES_EXTRA: Record<
+  string,
+  readonly { readonly level: number; readonly name: string }[]
+> = {
+${Object.entries(privilegiExtra)
+  .map(
+    ([id, f]) =>
+      `  ${id}: [${f.map((x) => `{ level: ${x.level}, name: ${j(x.name)} }`).join(", ")}],`,
+  )
+  .join("\n")}
+};
 
 /** Tratti di specie, più taglia e velocità come li scrive il manuale. */
 export const SPECIES_TRAITS: Record<
