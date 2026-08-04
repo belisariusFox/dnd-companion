@@ -134,6 +134,26 @@ export const CLASSES = {
     caster: "none",
     spellcastingAbility: null,
   },
+  /**
+   * Terze parti: «The Pugilist Class» di Sterling Vermin (sterlingvermin.com),
+   * non un manuale ufficiale e nemmeno Unearthed Arcana.
+   *
+   * Non ha una pagina sul wiki 2024 — è il motivo per cui è l'unica classe con
+   * il testo dei privilegi **in casa**, in `pugilist-testo.ts`: senza, le sue
+   * voci sarebbero nomi che non si aprono su niente.
+   *
+   * Iron Chin (CA con Costituzione al posto di Destrezza, armatura leggera o
+   * niente) non ha bisogno di codice: `acAbilities` in rules.ts ha già i campi
+   * `acAbility`/`acExtraAbility`, e il commento lì nominava questa classe da
+   * prima che esistesse.
+   */
+  pugilist: {
+    label: "Pugilist",
+    hitDie: 8,
+    saves: ["for", "cos"],
+    caster: "none",
+    spellcastingAbility: null,
+  },
   paladino: {
     label: "Paladino",
     hitDie: 10,

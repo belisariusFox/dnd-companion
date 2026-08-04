@@ -49,13 +49,18 @@ export type WikiCategory = keyof typeof WIKI_CATEGORIES;
  * Chiavi stabili → percorso della pagina sul wiki. L'italiano si ricava dalle
  * etichette in data.ts.
  *
- * Per dodici classi su tredici il percorso **è** il nome inglese. L'Artificiere
- * no: sta fra le Unearthed Arcana e la sua pagina è `ua:class-artificer`. È il
- * motivo dell'alias qui sotto — senza, «artificer» digitato in inglese non
- * troverebbe niente.
+ * Per le classi del PHB il percorso **è** il nome inglese. Due eccezioni:
+ *
+ * - l'Artificiere sta fra le Unearthed Arcana, e la sua pagina è
+ *   `ua:class-artificer`. Da qui l'alias più sotto: senza, «artificer» digitato
+ *   in inglese non troverebbe niente;
+ * - il Pugilist è di terze parti e sul wiki **non c'è**: `null`, e chi legge
+ *   `wikiTerm` sa che per questa classe non c'è pagina da aprire. Il suo testo è
+ *   in casa, in `pugilist-testo.ts`.
  */
-const CLASS_EN: Record<ClassId, string> = {
+const CLASS_EN: Record<ClassId, string | null> = {
   artificiere: "ua:class-artificer",
+  pugilist: null,
   barbaro: "barbarian",
   bardo: "bard",
   chierico: "cleric",
@@ -69,6 +74,9 @@ const CLASS_EN: Record<ClassId, string> = {
   stregone: "sorcerer",
   warlock: "warlock",
 };
+
+/** Nome inglese → classe, quando il percorso della pagina non è il nome. */
+const ALIAS_EN: Record<string, ClassId> = { artificer: "artificiere" };
 
 const SPECIES_EN: Record<SpeciesId, string> = {
   aasimar: "aasimar",
@@ -95,6 +103,9 @@ const TERM_PATHS: Record<string, string> = (() => {
   const map: Record<string, string> = {};
 
   for (const [id, en] of Object.entries(CLASS_EN)) {
+    // `null` = classe senza pagina sul wiki (il Pugilist). Registrarla porterebbe
+    // a un indirizzo che risponde 404: meglio che `wikiTerm` dica di no.
+    if (!en) continue;
     map[normalize(CLASSES[id as ClassId].label)] = en;
     map[normalize(en)] = en;
   }
@@ -103,10 +114,13 @@ const TERM_PATHS: Record<string, string> = (() => {
     map[normalize(en)] = en;
   }
 
-  // L'unica classe il cui percorso non è il suo nome inglese: il ciclo qui sopra
+  // Nomi inglesi che non coincidono col percorso della pagina: il ciclo qui sopra
   // ha registrato «ua:class-artificer» come termine di ricerca, che non digiterà
-  // mai nessuno. Questa riga aggiunge il nome vero.
-  map["artificer"] = CLASS_EN.artificiere;
+  // mai nessuno.
+  for (const [en, id] of Object.entries(ALIAS_EN)) {
+    const percorso = CLASS_EN[id];
+    if (percorso) map[normalize(en)] = percorso;
+  }
 
   return map;
 })();

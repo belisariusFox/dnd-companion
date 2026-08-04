@@ -23,8 +23,16 @@ export function useTestoSrd(): Record<string, string> | null {
   useEffect(() => {
     if (testo) return;
     let vivo = true;
-    void import("@/game/srd-text.generated.ts").then((m) => {
-      if (vivo) setTesto(m.SRD_TEXT);
+    // Due fonti, un caricamento solo: l'SRD (~90 KB) e il Pugilist, che è di
+    // terze parti e il testo ce l'ha in casa perché sul wiki non c'è una pagina
+    // da aprire. `ElencoManuale` cerca per chiave e non sa da dove venga: le
+    // chiavi hanno prefissi diversi (`srd-2024_…` e `pugilist_…`), quindi
+    // unirle non può sovrascrivere niente.
+    void Promise.all([
+      import("@/game/srd-text.generated.ts"),
+      import("@/game/pugilist-testo.ts"),
+    ]).then(([srd, pugilist]) => {
+      if (vivo) setTesto({ ...srd.SRD_TEXT, ...pugilist.PUGILIST_TEXT });
     });
     return () => {
       vivo = false;
