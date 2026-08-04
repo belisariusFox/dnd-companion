@@ -9,7 +9,7 @@ import { Avatar, ConditionPill, sign } from "@/components/ui";
 import { classInfo } from "@/game/character.ts";
 import { activeCombatant } from "@/game/encounter.ts";
 import { armorClass, initiative, maxHp, passivePerception, totalLevel } from "@/game/rules.ts";
-import { activeEncounter, currentCampaign, currentMember, listCharacters } from "@/lib/data";
+import { activeEncounter, currentCampaign, currentMember, listCharacters, listMembers } from "@/lib/data";
 
 export default async function PartyPage() {
   const member = await currentMember();
@@ -21,10 +21,11 @@ export default async function PartyPage() {
   // per un caso che capita una volta per persona.
   if (!member?.campaign_id) return <SenzaCampagna nome={member?.display_name || "tu"} />;
 
-  const [characters, scontro, campagna] = await Promise.all([
+  const [characters, scontro, campagna, membri] = await Promise.all([
     listCharacters(),
     activeEncounter(),
     currentCampaign(),
+    listMembers(),
   ]);
   const isDm = member.role === "dm";
   const diTurno = scontro ? activeCombatant(scontro) : null;
@@ -167,7 +168,9 @@ export default async function PartyPage() {
         </ul>
       )}
 
-      <CreaPersonaggio action={creaPersonaggio} />
+      {/* Il select «a chi la affidi» solo al DM: un giocatore crea schede sue, e
+          `characters_insert` non gli lascerebbe scrivere l'uuid di un altro. */}
+      <CreaPersonaggio action={creaPersonaggio} membri={isDm ? membri : undefined} />
     </main>
   );
 }
