@@ -45,8 +45,17 @@ export const WIKI_CATEGORIES = {
 
 export type WikiCategory = keyof typeof WIKI_CATEGORIES;
 
-/** Chiavi stabili → nome inglese sul wiki. L'italiano si ricava dalle etichette in data.ts. */
+/**
+ * Chiavi stabili → percorso della pagina sul wiki. L'italiano si ricava dalle
+ * etichette in data.ts.
+ *
+ * Per dodici classi su tredici il percorso **è** il nome inglese. L'Artificiere
+ * no: sta fra le Unearthed Arcana e la sua pagina è `ua:class-artificer`. È il
+ * motivo dell'alias qui sotto — senza, «artificer» digitato in inglese non
+ * troverebbe niente.
+ */
 const CLASS_EN: Record<ClassId, string> = {
+  artificiere: "ua:class-artificer",
   barbaro: "barbarian",
   bardo: "bard",
   chierico: "cleric",
@@ -93,6 +102,11 @@ const TERM_PATHS: Record<string, string> = (() => {
     map[normalize(SPECIES[id as SpeciesId])] = en;
     map[normalize(en)] = en;
   }
+
+  // L'unica classe il cui percorso non è il suo nome inglese: il ciclo qui sopra
+  // ha registrato «ua:class-artificer» come termine di ricerca, che non digiterà
+  // mai nessuno. Questa riga aggiunge il nome vero.
+  map["artificer"] = CLASS_EN.artificiere;
 
   return map;
 })();

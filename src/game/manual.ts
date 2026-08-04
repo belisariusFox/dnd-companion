@@ -1,6 +1,10 @@
 import { classInfo, type Character } from "./character.ts";
 import { BACKGROUNDS, SKILLS, SPECIES, type Ability, type SkillId } from "./data.ts";
-import { BACKGROUND_GRANTS, SPECIES_TRAITS } from "./manual-data.generated.ts";
+import {
+  BACKGROUND_GRANTS,
+  CLASS_FEATURES_EXTRA,
+  SPECIES_TRAITS,
+} from "./manual-data.generated.ts";
 import { CLASS_FEATURES, SPECIES_SRD } from "./srd-data.generated.ts";
 
 /**
@@ -65,9 +69,18 @@ export type ManualGroup = {
  * lì sarebbe al contrario e costringerebbe a costruire un `Character` finto.
  */
 export function classFeatures(classId: string, level: number): ManualItem[] {
-  return (CLASS_FEATURES[classId] ?? [])
+  const srd = CLASS_FEATURES[classId];
+  if (srd) {
+    return srd.filter((f) => f.level <= level).map((f) => ({ name: f.name, level: f.level, key: f.key }));
+  }
+
+  // Ripiego per le classi che l'SRD non copre: oggi l'Artificiere, che è
+  // Unearthed Arcana. Nomi e livelli da wikidot, **senza `key`** — quindi senza
+  // testo, esattamente come per l'Aasimar in `speciesTraits`. Un nome e un link
+  // valgono più di niente.
+  return (CLASS_FEATURES_EXTRA[classId] ?? [])
     .filter((f) => f.level <= level)
-    .map((f) => ({ name: f.name, level: f.level, key: f.key }));
+    .map((f) => ({ name: f.name, level: f.level }));
 }
 
 /**
