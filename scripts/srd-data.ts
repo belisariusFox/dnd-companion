@@ -19,8 +19,17 @@ import { CLASSES, SPECIES } from "../src/game/data.ts";
 const API = "https://api.open5e.com/v2";
 const DOC = "srd-2024";
 
-/** Mappa scritta a mano: chiavi dell'app → chiavi dell'SRD. */
-const CLASSI: Record<string, string> = {
+/**
+ * Mappa scritta a mano: chiavi dell'app → chiavi dell'SRD.
+ *
+ * `null` dove la classe nell'SRD non c'è, come per l'Aasimar più sotto:
+ * l'Artificiere è Unearthed Arcana e il Pugilist è di terze parti. Dichiararlo
+ * qui invece di lasciar fallire il controllo serve a distinguere «manca un
+ * dato» da «quel dato non esiste», che sono due bug diversi.
+ */
+const CLASSI: Record<string, string | null> = {
+  artificiere: null,
+  pugilist: null,
   barbaro: "barbarian",
   bardo: "bard",
   chierico: "cleric",
@@ -55,7 +64,13 @@ const SPECIE: Record<string, string | null> = {
 
 type GainedAt = { level: number; detail: string | null };
 type ApiFeature = { key: string; name: string; desc: string; gained_at: GainedAt[] };
-type ApiClass = { key: string; name: string; subclass_of: unknown; features: ApiFeature[] };
+type ApiClass = {
+  key: string;
+  name: string;
+  /** Presente solo sulle sottoclassi: è la classe a cui appartengono. */
+  subclass_of: { key: string; name: string } | null;
+  features: ApiFeature[];
+};
 type ApiTrait = { name: string; desc: string; type: string | null; order: number };
 type ApiSpecies = { key: string; name: string; traits: ApiTrait[] };
 type ApiCreature = {
@@ -94,8 +109,9 @@ const testo: Record<string, string> = {};
 
 const classi: Record<string, { level: number; name: string; key: string }[]> = {};
 const apiClassi = await scarica<ApiClass>("classes");
-// Solo le classi base: le sottoclassi arrivano nella stessa risposta (12 + 12)
-// ma `subclass` nella scheda è testo libero e non si prova ad abbinarle.
+// Le sottoclassi arrivano nella stessa risposta (12 + 12), distinte da
+// `subclass_of`. Si separano qui: le basi popolano CLASS_FEATURES, le altre
+// SUBCLASSES più sotto.
 const perChiave = new Map(apiClassi.filter((c) => !c.subclass_of).map((c) => [c.key, c]));
 
 for (const id of Object.keys(CLASSES)) {
@@ -103,6 +119,8 @@ for (const id of Object.keys(CLASSES)) {
 }
 
 for (const [id, srd] of Object.entries(CLASSI)) {
+  if (srd === null) continue; // Artificiere e Pugilist: assenza dichiarata sopra.
+
   const c = perChiave.get(`${DOC}_${srd}`);
   if (!c) {
     throw new Error(
@@ -142,6 +160,69 @@ for (const [id, srd] of Object.entries(CLASSI)) {
   // a caso, e sembrerebbe un guasto dei dati.
   voci.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "en"));
   classi[id] = voci;
+}
+
+// --- Sottoclassi ----------------------------------------------------------
+//
+// L'SRD ne dà **una per classe** (il PHB ne ha quattro): Path of the Berserker,
+// College of Lore, Life Domain… Le altre restano fuori, e la scheda continua ad
+// accettarle come testo libero — un nome scritto a mano vale più di un elenco
+// che si ferma alla prima.
+//
+// I loro privilegi hanno la stessa forma di quelli di classe, con i livelli
+// assoluti (3, 6, 10, 14…), quindi passano per lo stesso filtro e lo stesso
+// renderer: non c'è un secondo concetto da inventare.
+
+/** Chiave SRD della classe base → chiave dell'app. */
+const idPerChiaveSrd = new Map(
+  Object.entries(CLASSI)
+    .filter((e): e is [string, string] => e[1] !== null)
+    .map(([id, srd]) => [`${DOC}_${srd}`, id]),
+);
+
+const sottoclassi: Record<string, { key: string; name: string }[]> = {};
+const privilegiSottoclasse: Record<string, { level: number; name: string; key: string }[]> = {};
+
+for (const s of apiClassi) {
+  if (!s.subclass_of) continue;
+
+  const idClasse = idPerChiaveSrd.get(s.subclass_of.key);
+  // Una sottoclasse di una classe che l'app non ha non è un errore: è il caso
+  // che si presenterà il giorno in cui l'SRD aggiunge una classe nuova.
+  if (!idClasse) continue;
+
+  if (!s.name?.trim()) throw new Error(`${s.key}: sottoclasse senza nome`);
+
+  const voci: { level: number; name: string; key: string }[] = [];
+  for (const f of s.features) {
+    if (!f.name?.trim()) throw new Error(`${s.key}: privilegio senza nome (${f.key})`);
+    if (!Array.isArray(f.gained_at) || f.gained_at.length === 0) continue;
+    if (!f.desc?.trim()) throw new Error(`${s.key}/${f.key}: privilegio senza testo`);
+
+    testo[f.key] = f.desc.trim();
+    for (const g of f.gained_at) {
+      if (!Number.isInteger(g.level) || g.level < 1 || g.level > 20) {
+        throw new Error(`${s.key}/${f.key}: livello fuori scala ${g.level}`);
+      }
+      voci.push({ level: g.level, name: f.name.trim(), key: f.key });
+    }
+  }
+
+  if (voci.length === 0) throw new Error(`sottoclasse ${s.key}: nessun privilegio estratto`);
+
+  // Stesso ordinamento dei privilegi di classe: `gained_at` arriva disordinato.
+  voci.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "en"));
+
+  privilegiSottoclasse[s.key] = voci;
+  (sottoclassi[idClasse] ??= []).push({ key: s.key, name: s.name.trim() });
+}
+
+for (const voci of Object.values(sottoclassi)) {
+  voci.sort((a, b) => a.name.localeCompare(b.name, "en"));
+}
+
+if (Object.keys(sottoclassi).length === 0) {
+  throw new Error("nessuna sottoclasse estratta: `subclass_of` è cambiato?");
 }
 
 // --- Specie ---------------------------------------------------------------
@@ -263,6 +344,37 @@ ${Object.entries(classi)
   .map(
     ([id, voci]) =>
       `  ${id}: [\n${voci
+        .map((v) => `    { level: ${v.level}, name: ${j(v.name)}, key: ${j(v.key)} },`)
+        .join("\n")}\n  ],`,
+  )
+  .join("\n")}
+};
+
+/**
+ * Sottoclassi che l'SRD copre, per classe dell'app. Una ciascuna: il PHB ne ha
+ * quattro, e le altre restano testo libero sulla scheda.
+ */
+export const SUBCLASSES: Record<
+  string,
+  readonly { readonly key: string; readonly name: string }[]
+> = {
+${Object.entries(sottoclassi)
+  .map(
+    ([id, voci]) =>
+      `  ${id}: [${voci.map((v) => `{ key: ${j(v.key)}, name: ${j(v.name)} }`).join(", ")}],`,
+  )
+  .join("\n")}
+};
+
+/** Privilegi di una sottoclasse, per la sua chiave. Stessa forma di CLASS_FEATURES. */
+export const SUBCLASS_FEATURES: Record<
+  string,
+  readonly { readonly level: number; readonly name: string; readonly key: string }[]
+> = {
+${Object.entries(privilegiSottoclasse)
+  .map(
+    ([key, voci]) =>
+      `  ${j(key)}: [\n${voci
         .map((v) => `    { level: ${v.level}, name: ${j(v.name)}, key: ${j(v.key)} },`)
         .join("\n")}\n  ],`,
   )

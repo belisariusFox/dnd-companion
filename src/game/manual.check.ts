@@ -7,6 +7,8 @@ import {
   backgroundGrants,
   backgroundOf,
   classFeatures,
+  subclassFeatures,
+  subclassesFor,
   classGroups,
   cleanOriginBoosts,
   fromBackground,
@@ -325,5 +327,56 @@ assert.equal(chiavePerEtichetta(SPECIES, "   "), "", "solo spazi: vuoto");
 // effetto collaterale.
 assert.ok(speciesGroup(make({ species: "dragonide" })), "il gruppo si trova col minuscolo");
 assert.ok(backgroundGrants(make({ background: "  Accolito " })), "e così il background");
+
+// --- Sottoclassi ----------------------------------------------------------
+
+// L'SRD ne copre una per classe: se un giorno ne aggiunge, questo non si rompe,
+// ma se ne toglie tutte sì — ed è quello che va scoperto.
+for (const id of Object.keys(CLASSES)) {
+  const note = subclassesFor(id);
+  if (id === "artificiere" || id === "pugilist") {
+    assert.equal(note.length, 0, `${id} non è nell'SRD: nessuna sottoclasse`);
+  } else {
+    assert.ok(note.length > 0, `nessuna sottoclasse per ${id}`);
+  }
+}
+
+// I privilegi arrivano al livello giusto, e non prima.
+const lore = (livello: number) => subclassFeatures("bardo", "College of Lore", livello).map((f) => f.name);
+assert.deepEqual(lore(2), [], "la sottoclasse arriva al 3°");
+assert.deepEqual(lore(3), ["Bonus Proficiencies", "Cutting Words"]);
+assert.ok(lore(6).includes("Magical Discoveries"), "al 6° si allunga da sé");
+assert.equal(lore(6).includes("Peerless Skill"), false, "Peerless Skill è del 14°");
+
+// L'abbinamento è per etichetta, tollerante: è il punto fragile, perché nel
+// database c'è quello che il giocatore ha battuto mesi fa.
+assert.deepEqual(lore(3), subclassFeatures("bardo", "  college of LORE  ", 3).map((f) => f.name));
+assert.deepEqual(subclassFeatures("bardo", "College of Swords", 20), [], "fuori SRD: niente, non un errore");
+assert.deepEqual(subclassFeatures("bardo", "", 20), [], "nessuna sottoclasse scelta");
+assert.deepEqual(subclassFeatures("guerriero", "College of Lore", 20), [], "sottoclasse di un'altra classe");
+
+// Ogni privilegio di sottoclasse ha il suo testo, come quelli di classe.
+for (const id of Object.keys(CLASSES)) {
+  for (const s of subclassesFor(id)) {
+    const voci = subclassFeatures(id, s.name, 20);
+    assert.ok(voci.length > 0, `${s.name}: nessun privilegio`);
+    for (const v of voci) {
+      assert.ok(v.key, `${s.name}/${v.name}: senza chiave`);
+      assert.ok(SRD_TEXT[v.key!]?.trim(), `${s.name}/${v.name}: chiave senza testo`);
+    }
+  }
+}
+
+// Il gruppo li unisce a quelli di classe, in ordine di livello.
+const campione = make({ classes: [{ classId: "guerriero", level: 7, subclass: "Champion" }] });
+const gruppoCampione = classGroups(campione)[0];
+assert.equal(gruppoCampione.source, "Guerriero 7 · Champion", "l'intestazione dice anche la sottoclasse");
+assert.ok(gruppoCampione.items.some((i) => i.name === "Improved Critical" && i.level === 3));
+assert.ok(gruppoCampione.items.some((i) => i.name === "Second Wind" && i.level === 1), "e quelli di classe restano");
+assert.deepEqual(
+  gruppoCampione.items.map((i) => i.level ?? 0),
+  [...gruppoCampione.items.map((i) => i.level ?? 0)].sort((a, b) => a - b),
+  "ordinati per livello",
+);
 
 console.log("✓ dati di manuale ok");
