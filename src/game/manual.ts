@@ -5,7 +5,25 @@ import {
   CLASS_FEATURES_EXTRA,
   SPECIES_TRAITS,
 } from "./manual-data.generated.ts";
+import { PUGILIST_FEATURES } from "./pugilist.ts";
 import { CLASS_FEATURES, SPECIES_SRD } from "./srd-data.generated.ts";
+import { wikiTerm } from "../lib/wiki.ts";
+
+/**
+ * Privilegi delle classi che l'SRD non copre, da due fonti diverse:
+ *
+ * - `CLASS_FEATURES_EXTRA` è generato dal wiki (l'Artificiere) e porta **solo
+ *   nomi**: da wikidot non si copia prosa, quindi niente chiave e niente testo;
+ * - il Pugilist non ha nemmeno una pagina wiki, quindi il testo è in casa e le
+ *   sue voci una chiave ce l'hanno.
+ *
+ * Sono due comportamenti diversi di proposito, non un'incoerenza: dipende da
+ * cosa la fonte permette di tenere.
+ */
+const FUORI_SRD: Record<string, readonly { level: number; name: string; key?: string }[]> = {
+  ...CLASS_FEATURES_EXTRA,
+  pugilist: PUGILIST_FEATURES,
+};
 
 /**
  * Cosa il manuale concede a questo personaggio.
@@ -74,13 +92,13 @@ export function classFeatures(classId: string, level: number): ManualItem[] {
     return srd.filter((f) => f.level <= level).map((f) => ({ name: f.name, level: f.level, key: f.key }));
   }
 
-  // Ripiego per le classi che l'SRD non copre: oggi l'Artificiere, che è
-  // Unearthed Arcana. Nomi e livelli da wikidot, **senza `key`** — quindi senza
-  // testo, esattamente come per l'Aasimar in `speciesTraits`. Un nome e un link
-  // valgono più di niente.
-  return (CLASS_FEATURES_EXTRA[classId] ?? [])
+  // Ripiego per le classi che l'SRD non copre. La chiave la portano solo quelle
+  // di cui abbiamo anche il testo (il Pugilist): per l'Artificiere resta
+  // `undefined`, ed è la stessa forma dell'Aasimar in `speciesTraits` — un nome
+  // e un link valgono più di niente.
+  return (FUORI_SRD[classId] ?? [])
     .filter((f) => f.level <= level)
-    .map((f) => ({ name: f.name, level: f.level }));
+    .map((f) => ({ name: f.name, level: f.level, key: f.key }));
 }
 
 /**
@@ -121,7 +139,10 @@ export function classGroups(c: Character): ManualGroup[] {
       const label = classInfo(cl).label;
       return {
         source: `${label} ${cl.level}`,
-        term: label,
+        // Il Pugilist è di terze parti e sul wiki non c'è: senza `term` il chip
+        // «cerca» non compare, invece di portare a una ricerca che non troverà
+        // niente. Il suo testo è in casa, quindi non c'è nessuno da mandare fuori.
+        term: wikiTerm(label) ? label : "",
         items: classFeatures(cl.classId, cl.level),
       };
     })

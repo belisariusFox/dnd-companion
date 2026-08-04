@@ -42,21 +42,23 @@ assert.equal(parseClasses([{ classId: "mago", level: 3.7 }])[0].level, 3);
 
 // --- Classi fuori manuale -------------------------------------------------
 
-// Il Pugilist non sta nel PHB: senza i suoi numeri la riga non serve a niente.
-assert.deepEqual(parseClasses([{ classId: "pugilist", level: 3 }]), []);
+// Una classe che l'app non conosce: senza i suoi numeri la riga non serve a
+// niente. L'esempio non è più il Pugilist, che ora è una classe vera in
+// `CLASSES` — serviva un id che resti davvero sconosciuto.
+assert.deepEqual(parseClasses([{ classId: "spadaccino-di-cenere", level: 3 }]), []);
 
-const pugilist = parseClasses([
+const terzeParti = parseClasses([
   {
     classId: "fuori-manuale",
     level: 3,
-    custom: { label: "Pugilist", hitDie: 8, saves: ["for", "cos"], caster: "none" },
+    custom: { label: "Spadaccino di Cenere", hitDie: 10, saves: ["for", "des"], caster: "none" },
   },
 ]);
-assert.equal(pugilist.length, 1);
-assert.equal(pugilist[0].custom?.label, "Pugilist");
-assert.equal(pugilist[0].custom?.hitDie, 8);
-assert.deepEqual(pugilist[0].custom?.saves, ["for", "cos"]);
-assert.equal(pugilist[0].custom?.spellcastingAbility, null);
+assert.equal(terzeParti.length, 1);
+assert.equal(terzeParti[0].custom?.label, "Spadaccino di Cenere");
+assert.equal(terzeParti[0].custom?.hitDie, 10);
+assert.deepEqual(terzeParti[0].custom?.saves, ["for", "des"]);
+assert.equal(terzeParti[0].custom?.spellcastingAbility, null);
 
 // Senza nome non è una classe.
 assert.deepEqual(parseClasses([{ classId: "x", level: 1, custom: { label: "  " } }]), []);

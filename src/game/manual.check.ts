@@ -16,7 +16,8 @@ import {
   chiavePerEtichetta,
 } from "./manual.ts";
 import { abilityScore, saveBonus, skillBonus } from "./rules.ts";
-import { CLASS_FEATURES } from "./srd-data.generated.ts";
+import { PUGILIST_TEXT } from "./pugilist-testo.ts";
+import { fisticuffsDie, moxiePoints } from "./pugilist.ts";
 import { SRD_TEXT } from "./srd-text.generated.ts";
 
 const make = (patch: Partial<Character>): Character => ({ ...emptyCharacter("test"), ...patch });
@@ -41,32 +42,51 @@ for (const id of Object.keys(BACKGROUNDS)) {
 }
 
 // Ogni privilegio sta fra il 1° e il 20° livello e ha un nome. Sulla chiave la
-// regola dipende da dove viene la classe, e vale nei due sensi:
+// regola è una sola, e vale nei due sensi:
 //
-// - dall'SRD → la chiave **ci deve essere** e deve avere testo. Un testo vuoto è
-//   un <details> che si apre sul nulla, e va scoperto qui e non a tavola;
-// - fuori dall'SRD (l'Artificiere, che è Unearthed Arcana) → la chiave **non ci
-//   deve essere**. Da wikidot si prendono solo i nomi: una chiave lì sarebbe un
-//   riferimento a un testo che non esiste.
+// - una chiave **deve** portare a un testo. Un <details> che si apre sul nulla
+//   va scoperto qui e non a tavola;
+// - una voce **senza** chiave è ammessa solo se della sua classe non abbiamo
+//   testo per nessuna voce. Le classi dell'SRD ce l'hanno tutte, il Pugilist ce
+//   l'ha in casa, l'Artificiere non ce l'ha per niente perché da wikidot si
+//   prendono solo i nomi.
 //
-// Distinguere invece di allentare: prima bastava «ha una chiave», e per far
-// passare l'Artificiere sarebbe stato comodo cancellare quella riga — perdendo
-// il controllo anche sulle dodici che una chiave devono averla.
-for (const id of Object.keys(CLASSES)) {
-  const daSrd = id in CLASS_FEATURES;
+// Il testo può venire da due parti — l'SRD e il Pugilist — e sono unite qui come
+// le unisce `use-testo-srd.ts` per lo schermo: se un giorno le due mappe
+// divergessero, è questo che se ne accorge.
+const TESTI: Record<string, string> = { ...SRD_TEXT, ...PUGILIST_TEXT };
 
-  for (const v of classFeatures(id, 20)) {
+for (const id of Object.keys(CLASSES)) {
+  const voci = classFeatures(id, 20);
+  const conTesto = voci.some((v) => v.key);
+
+  for (const v of voci) {
     assert.ok((v.level ?? 0) >= 1 && (v.level ?? 0) <= 20, `${id}: livello ${v.level} fuori scala`);
     assert.ok(v.name.trim().length > 0, `${id}: nome vuoto al livello ${v.level}`);
 
-    if (daSrd) {
-      assert.ok(v.key, `${id}/${v.name}: voce senza chiave`);
-      assert.ok(SRD_TEXT[v.key!]?.trim(), `${id}/${v.name}: chiave ${v.key} senza testo`);
+    if (v.key) {
+      assert.ok(TESTI[v.key]?.trim(), `${id}/${v.name}: chiave ${v.key} senza testo`);
     } else {
-      assert.equal(v.key, undefined, `${id}/${v.name}: fuori SRD, una chiave non avrebbe testo`);
+      assert.equal(conTesto, false, `${id}/${v.name}: la classe ha testo altrove, qui manca la chiave`);
     }
   }
 }
+
+// Nessuna chiave del Pugilist collide con l'SRD: unirle non deve nascondere
+// niente. È il presupposto di `use-testo-srd.ts`, quindi va detto qui.
+for (const k of Object.keys(PUGILIST_TEXT)) {
+  assert.equal(SRD_TEXT[k], undefined, `chiave ${k} presente in entrambe le mappe`);
+}
+
+// Le due tabelle del Pugilist, dai bordi che il PDF scrive: sono i punti in cui
+// un fuori-di-uno si nota al tavolo e non prima.
+assert.deepEqual(
+  [1, 4, 5, 9, 10, 16, 17, 20].map(fisticuffsDie),
+  [6, 6, 8, 8, 10, 10, 12, 12],
+  "Fisticuffs: d6, d8 dal 5°, d10 dal 10°, d12 dal 17°",
+);
+assert.equal(moxiePoints(1), 0, "Moxie arriva al 2° livello, non al 1°");
+assert.deepEqual([2, 3, 4, 19, 20].map(moxiePoints), [2, 2, 3, 10, 12], "colonna Moxie Points");
 
 // --- Privilegi fino al livello raggiunto ----------------------------------
 
@@ -106,17 +126,43 @@ assert.deepEqual(
   ["Guerriero 2", "Mago 3"],
 );
 
-// Classe fuori manuale: nessun dato, nessun gruppo inventato.
-const pugilist = make({
+// Classe fuori manuale: nessun dato, nessun gruppo inventato. L'esempio non è
+// più il Pugilist — quello ora è una classe vera, con i suoi privilegi — e
+// serviva un id che l'app non conosce davvero.
+const terzeParti = make({
   classes: [
     {
-      classId: "pugilist",
+      classId: "spadaccino-di-cenere",
       level: 3,
-      custom: { label: "Pugilist", hitDie: 8, saves: [], caster: "none", spellcastingAbility: null },
+      custom: {
+        label: "Spadaccino di Cenere",
+        hitDie: 10,
+        saves: [],
+        caster: "none",
+        spellcastingAbility: null,
+      },
     },
   ],
 });
-assert.deepEqual(classGroups(pugilist), []);
+assert.deepEqual(classGroups(terzeParti), []);
+
+// Il Pugilist all'opposto: di terze parti ma **dentro** l'app, quindi un gruppo
+// ce l'ha. Senza pagina sul wiki, però, `term` resta vuoto: il chip «cerca»
+// porterebbe a una ricerca che non trova niente.
+const pugilist3 = make({ classes: [{ classId: "pugilist", level: 3 }] });
+const gruppoPugilist = classGroups(pugilist3);
+assert.equal(gruppoPugilist.length, 1);
+assert.equal(gruppoPugilist[0].source, "Pugilist 3");
+assert.equal(gruppoPugilist[0].term, "", "nessuna pagina wiki: niente chip «cerca»");
+assert.ok(
+  gruppoPugilist[0].items.some((i) => i.name === "Iron Chin" && i.level === 1),
+  "premessa: Iron Chin è del 1°",
+);
+assert.equal(
+  gruppoPugilist[0].items.some((i) => i.name === "Haymaker"),
+  false,
+  "Haymaker è del 5°: a livello 3 non c'è",
+);
 
 // --- Tratti di specie -----------------------------------------------------
 
