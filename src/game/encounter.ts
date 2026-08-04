@@ -7,6 +7,22 @@
  * verifica il giro dei turni senza far girare l'app.
  */
 
+/**
+ * Cosa è già stato speso nel turno corrente.
+ *
+ * Sta qui e non nella scheda perché fuori da un combattimento non vuole dire
+ * niente e deve morire con lo scontro — al contrario dei PF, che stanno nella
+ * scheda proprio perché le sopravvivono.
+ *
+ * Tre booleani opzionali e non un contatore: al tavolo la domanda è «l'ho già
+ * usata?», non «quante me ne restano».
+ */
+export type UsoTurno = { azione?: boolean; bonus?: boolean; reazione?: boolean };
+
+/** Le tre voci ammesse, in un posto solo: le usano il parser, l'azione e la funzione SQL. */
+export const USI = ["azione", "bonus", "reazione"] as const;
+export type Uso = (typeof USI)[number];
+
 export type Combatant = {
   id: string;
   name: string;
@@ -18,6 +34,8 @@ export type Combatant = {
   hp?: number;
   maxHp?: number;
   ac?: number;
+  /** Consumato in questo turno. Assente = niente speso. */
+  usato?: UsoTurno;
 };
 
 export type Encounter = {
@@ -40,6 +58,22 @@ export function sortByInitiative(combatants: Combatant[]): Combatant[] {
   return [...combatants].sort(
     (a, b) => b.initiative - a.initiative || a.name.localeCompare(b.name, "it"),
   );
+}
+
+/**
+ * Svuota il `usato` di chi sta entrando nel turno.
+ *
+ * Vale **in entrambe le direzioni**: anche tornando indietro il turno si riapre
+ * pulito. «Entrare in un turno» è un evento solo, e la regola semplice è quella
+ * che non sorprende alle undici di sera.
+ *
+ * La reazione si azzera con il proprio turno come le altre due — è la regola
+ * 2024 — ma si *spende* nel turno di un altro, e per questo l'interfaccia la
+ * lascia spuntare sempre.
+ */
+export function clearTurnUse(combatants: Combatant[], turn: number): Combatant[] {
+  if (turn < 0 || turn >= combatants.length) return combatants;
+  return combatants.map((c, i) => (i === turn ? { ...c, usato: {} } : c));
 }
 
 export function activeCombatant(e: Encounter): Combatant | null {
@@ -142,6 +176,22 @@ const int = (v: unknown, fallback = 0) => {
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /** I combattenti arrivano da `jsonb`: forma non garantita, si ricostruisce voce per voce. */
+/**
+ * `usato` come arriva dal database: solo le tre chiavi note e solo `true`.
+ *
+ * Un `"si"` o un `1` scritti da un client diventano falso invece di essere
+ * creduti — stessa regola di `bool` in parse.ts. Torna `null` quando non c'è
+ * niente di speso, così il campo non finisce nel JSON come oggetto vuoto.
+ */
+function usoTurno(raw: unknown): UsoTurno | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+
+  const out: UsoTurno = {};
+  for (const k of USI) if (r[k] === true) out[k] = true;
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export function parseCombatants(raw: unknown): Combatant[] {
   if (!Array.isArray(raw)) return [];
 
@@ -153,6 +203,7 @@ export function parseCombatants(raw: unknown): Combatant[] {
       if (!name) return null;
       const characterId = str(r.characterId, 64);
       const kind = r.kind === "png" ? "png" : "pg";
+      const uso = usoTurno(r.usato);
 
       return {
         id: str(r.id, 64) || crypto.randomUUID(),
@@ -163,6 +214,7 @@ export function parseCombatants(raw: unknown): Combatant[] {
         ...(r.hp !== undefined ? { hp: Math.max(0, int(r.hp, 0)) } : {}),
         ...(r.maxHp !== undefined ? { maxHp: Math.max(0, int(r.maxHp, 0)) } : {}),
         ...(r.ac !== undefined ? { ac: clamp(int(r.ac, 10), 0, 40) } : {}),
+        ...(uso ? { usato: uso } : {}),
       } satisfies Combatant;
     })
     .filter((c): c is Combatant => c !== null);
