@@ -39,12 +39,14 @@ import {
 import {
   activeCombatant,
   advance,
+  clearTurnUse,
   parseCombatants,
   removeCombatant,
   rewind,
   sortByInitiative,
   type Combatant,
   type Encounter,
+  type Uso,
 } from "@/game/encounter.ts";
 import { applyDeathRoll, isValidD20 } from "@/game/d20.ts";
 import { CREATURE } from "@/game/bestiario.generated.ts";
@@ -747,12 +749,54 @@ export async function impostaIniziativa(id: string, combatantId: string, value: 
 
 export async function avanzaTurno(id: string) {
   const e = await readEncounter(id);
-  await writeEncounter(id, advance(e));
+  const giro = advance(e);
+  // Chi entra nel turno lo trova pulito. È l'unico posto dove l'azzeramento può
+  // stare senza inventare un timer o un secondo evento.
+  await writeEncounter(id, { ...giro, combatants: clearTurnUse(e.combatants, giro.turn) });
 }
 
 export async function indietroTurno(id: string) {
   const e = await readEncounter(id);
-  await writeEncounter(id, rewind(e));
+  const giro = rewind(e);
+  await writeEncounter(id, { ...giro, combatants: clearTurnUse(e.combatants, giro.turn) });
+}
+
+/**
+ * Segna o toglie un uso del turno sulla propria riga dello scontro.
+ *
+ * Passa dalla funzione `set_own_turn_use` e non da un update: `encounters_write`
+ * è solo-DM, e il controllo su di chi sia la scheda sta là dentro, non qui.
+ */
+export async function segnaUso(characterId: string, uso: Uso, usato: boolean) {
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc("set_own_turn_use", {
+    p_character_id: characterId,
+    p_kind: uso,
+    p_used: usato,
+  });
+  if (error) throw new Error(`Non è stato possibile segnarlo: ${error.message}`);
+
+  revalidatePath("/combattimento");
+  revalidatePath(`/scheda/${characterId}`);
+}
+
+/**
+ * Lo stesso, per il DM dal tabellone. Passa da `writeEncounter` e non dalla
+ * funzione SQL perché deve valere anche sui mostri, che una scheda non ce
+ * l'hanno: `encounters_write` gli basta già, e a un giocatore la rifiuterebbe.
+ */
+export async function segnaUsoCombattente(
+  id: string,
+  combatantId: string,
+  uso: Uso,
+  usato: boolean,
+) {
+  const e = await readEncounter(id);
+  await writeEncounter(id, {
+    combatants: e.combatants.map((c) =>
+      c.id === combatantId ? { ...c, usato: { ...c.usato, [uso]: usato } } : c,
+    ),
+  });
 }
 
 export async function rimuoviCombattente(id: string, combatantId: string) {
