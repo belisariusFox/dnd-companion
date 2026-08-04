@@ -367,19 +367,36 @@ create policy characters_select on public.characters
 
 -- Solo il DM crea PNG: un giocatore che si fabbricasse un mostro non potrebbe
 -- nemmeno rileggerlo (la select sopra glielo nasconde), quindi meglio vietarlo qui.
+--
+-- `owner_id = auth.uid() or public.is_dm()`: un giocatore crea solo schede sue,
+-- il DM può crearne una **già intestata a un altro**. Prima poteva solo crearla
+-- propria, e allora era il DM a possedere la scheda del giocatore — che quindi
+-- non poteva scriversela. Non è un potere nuovo: la politica di update qui sotto
+-- gli lascia già cambiare il proprietario dopo, questo evita solo il secondo giro.
 drop policy if exists characters_insert on public.characters;
 create policy characters_insert on public.characters
   for insert with check (
-    campaign_id = public.my_campaign() and owner_id = auth.uid() and (kind = 'pg' or public.is_dm())
+    campaign_id = public.my_campaign()
+    and (owner_id = auth.uid() or public.is_dm())
+    and (kind = 'pg' or public.is_dm())
   );
 
 -- Il `with check` impedisce a un giocatore di trasformare la propria scheda in
 -- PNG e sparire dalla vista del gruppo. Il campaign_id fa un secondo lavoro
 -- oltre a quello ovvio: impedisce di spostare una scheda nella campagna di un altro.
+--
+-- La terza riga è la regola «affidare una scheda lo fa il DM»: il `using` lascia
+-- passare anche il proprietario, quindi senza di essa un giocatore potrebbe
+-- scrivere l'uuid di un altro nel proprio `owner_id` e perdere la scheda con un
+-- errore di battitura, senza che niente lo fermi.
 drop policy if exists characters_update on public.characters;
 create policy characters_update on public.characters
   for update using (campaign_id = public.my_campaign() and (owner_id = auth.uid() or public.is_dm()))
-  with check (campaign_id = public.my_campaign() and (kind = 'pg' or public.is_dm()));
+  with check (
+    campaign_id = public.my_campaign()
+    and (kind = 'pg' or public.is_dm())
+    and (owner_id = auth.uid() or public.is_dm())
+  );
 
 drop policy if exists characters_delete on public.characters;
 create policy characters_delete on public.characters

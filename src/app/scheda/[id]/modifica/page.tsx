@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { EliminaPersonaggio } from "@/components/character-delete";
+import { ProprietarioScheda } from "@/components/character-owner";
 import { SheetForm } from "@/components/sheet-form";
-import { currentMember, getCharacter } from "@/lib/data";
+import { currentMember, getCharacter, listMembers } from "@/lib/data";
 
 export default async function ModificaPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [row, member] = await Promise.all([getCharacter(id), currentMember()]);
+  const [row, member, membri] = await Promise.all([getCharacter(id), currentMember(), listMembers()]);
   if (!row) notFound();
 
   // Chi non può scrivere non compila un form per poi sbattere contro la RLS.
@@ -31,6 +32,13 @@ export default async function ModificaPage({ params }: { params: Promise<{ id: s
       </header>
 
       <SheetForm id={row.id} c={row.data} kind={row.kind} />
+
+      {/* Solo al DM, e solo per i PG: un PNG è suo per definizione, e a un
+          giocatore la RLS rifiuterebbe comunque il cambio — un controllo che
+          porta a un rifiuto è un controllo che non va mostrato. */}
+      {member?.role === "dm" && row.kind === "pg" ? (
+        <ProprietarioScheda id={row.id} attuale={row.owner_id} membri={membri} />
+      ) : null}
 
       {/* Chi può modificare può anche cancellare: il proprietario il proprio PG, il
           DM tutti. È la stessa regola della RLS, che già lo permetteva — prima era

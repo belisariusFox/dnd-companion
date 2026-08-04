@@ -67,6 +67,7 @@ import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
 import { BUCKET_MANUALI } from "@/lib/storage";
 import { LUNGHEZZA_CODICE, normalizzaCodice } from "@/lib/campagna";
+import { currentMember, listMembers } from "@/lib/data";
 import { supabaseServer } from "@/lib/supabase/server";
 
 /**
@@ -102,6 +103,32 @@ export async function esci() {
   redirect("/login");
 }
 
+/**
+ * A chi va una scheda: l'utente scelto se chi chiede è il DM ed è davvero uno
+ * del tavolo, altrimenti chi ha chiesto.
+ *
+ * Il controllo sull'appartenenza non è ridondante con la RLS: `characters_insert`
+ * e `characters_update` verificano che a scrivere sia il DM, **non** che l'uuid
+ * scritto sia di un membro. Un uuid a caso passerebbe le politiche e lascerebbe
+ * una scheda che non è di nessuno: visibile a tutti, scrivibile dal solo DM, e
+ * senza un modo ovvio per accorgersene.
+ */
+async function risolviProprietario(
+  scelto: FormDataEntryValue | null,
+  chiChiede: string,
+): Promise<{ userId: string; playerName: string | null }> {
+  const id = String(scelto ?? "").trim();
+  if (!id || id === chiChiede) return { userId: chiChiede, playerName: null };
+
+  const io = await currentMember();
+  if (io?.role !== "dm") return { userId: chiChiede, playerName: null };
+
+  const membro = (await listMembers()).find((m) => m.user_id === id);
+  if (!membro) return { userId: chiChiede, playerName: null };
+
+  return { userId: membro.user_id, playerName: membro.display_name?.trim() || null };
+}
+
 export async function creaPersonaggio(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim() || "Nuovo personaggio";
   const supabase = await supabaseServer();
@@ -110,12 +137,24 @@ export async function creaPersonaggio(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
+  // A chi va la scheda. Il DM sceglie dal select, chiunque altro la fa sua: il
+  // campo `owner` glielo ignoriamo qui, e `characters_insert` lo rifiuterebbe
+  // comunque — la regola sta nel database, questo evita solo un errore inutile.
+  const destinatario = await risolviProprietario(formData.get("owner"), user.id);
+
   // Un personaggio nuovo nasce con i PF pieni, non a zero: 0/10 lo mostrerebbe "a terra".
   const base = { ...emptyCharacter(crypto.randomUUID(), name), name };
-  const character: Character = { ...base, hp: { ...base.hp, current: maxHp(base).value } };
+  const character: Character = {
+    ...base,
+    hp: { ...base.hp, current: maxHp(base).value },
+    // `playerName` risponde a «di chi è questa scheda» nella lista, `owner_id` a
+    // «chi può scriverla»: se il DM ha appena detto a chi la affida, le due
+    // risposte partono uguali invece di lasciarne una da riempire a mano.
+    ...(destinatario.playerName ? { playerName: destinatario.playerName } : {}),
+  };
   const { data, error } = await supabase
     .from("characters")
-    .insert({ owner_id: user.id, name, data: character })
+    .insert({ owner_id: destinatario.userId, name, data: character })
     .select("id")
     .single();
 
@@ -486,6 +525,71 @@ export async function salvaModifiche(
   revalidatePath(`/scheda/${id}`);
   revalidatePath("/");
   redirect(`/scheda/${id}`);
+}
+
+export type StatoAffidamento = { errore?: string; fatto?: string };
+
+/**
+ * Affida una scheda a un'altra persona del tavolo.
+ *
+ * Serve perché `owner_id` non era cambiabile da nessuna parte: una scheda creata
+ * dal DM restava sua, e il giocatore non poteva scriversela nemmeno mesi dopo.
+ * Le schede nate così prima di questa azione si sbloccano da qui.
+ *
+ * Il controllo che solo il DM possa farlo **non è qui**: sta nel `with check` di
+ * `characters_update`, che dal proprietario accetta solo il proprio uuid. Qui si
+ * controlla l'altra metà, quella che la RLS non può vedere — che l'uuid sia di
+ * qualcuno del tavolo e non una stringa a caso.
+ */
+export async function affidaPersonaggio(
+  id: string,
+  _prev: StatoAffidamento,
+  formData: FormData,
+): Promise<StatoAffidamento> {
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const scelto = text(formData, "owner");
+  if (!scelto) return { errore: "Scegli a chi affidarla." };
+
+  const destinatario = await risolviProprietario(scelto, user.id);
+  if (destinatario.userId !== scelto) {
+    return { errore: "Quella persona non è a questo tavolo." };
+  }
+
+  // La scheda si rilegge per scriverci dentro `playerName`: sta in `data`, che è
+  // una colonna jsonb sola, quindi non si aggiorna un campo senza il resto.
+  const { data: row, error: readError } = await supabase
+    .from("characters")
+    .select("data")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) return { errore: `Lettura fallita: ${readError.message}` };
+  if (!row) return { errore: "Questa scheda non esiste più." };
+
+  const scheda = hydrateCharacter(row.data, id);
+  const { data: aggiornate, error } = await supabase
+    .from("characters")
+    .update({
+      owner_id: destinatario.userId,
+      data: { ...scheda, playerName: destinatario.playerName ?? scheda.playerName },
+    })
+    .eq("id", id)
+    .select("id");
+
+  if (error) return { errore: `Non è stato possibile affidarla: ${error.message}` };
+  // Un update rifiutato dalla RLS tocca zero righe **senza** dare errore: senza
+  // questo controllo diremmo «fatto» a un giocatore che non ha cambiato niente.
+  if (!aggiornate || aggiornate.length === 0) {
+    return { errore: "Le schede le affida il Dungeon Master." };
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/scheda/${id}`);
+  return { fatto: destinatario.playerName ?? "fatto" };
 }
 
 export type StatoEliminazione = { errore?: string };
