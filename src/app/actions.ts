@@ -12,6 +12,7 @@ import {
   fromJson,
   int,
   parseAttacks,
+  parseAsi,
   parseClasses,
   parseFeatures,
   hydrateCharacter,
@@ -416,6 +417,7 @@ export async function salvaModifiche(
   const previous = hydrateCharacter(row.data, id);
 
   const classes = list(formData, "classi", parseClasses);
+  const asi = list(formData, "asi", parseAsi);
   if (classes.length === 0) return { errore: "Serve almeno una classe." };
 
   const totale = classes.reduce((sum, cl) => sum + cl.level, 0);
@@ -467,6 +469,7 @@ export async function salvaModifiche(
     classes,
     abilities,
     originBoosts,
+    asi,
     saves,
     skills,
     armor,

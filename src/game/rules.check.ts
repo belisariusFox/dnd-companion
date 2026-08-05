@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { classInfo, emptyCharacter, groupFeatures, type Character, type Feature } from "./character.ts";
 import {
   abilityMod,
+  abilityScore,
   armorClass,
   carriedWeight,
   carryCapacity,
@@ -441,6 +442,44 @@ assert.equal(
   groupFeatures(molti).reduce((n, g) => n + g.features.length, 0),
   12,
   "nessuna voce persa nel raggruppamento",
+);
+
+// --- I punti dell'ASI entrano nei punteggi --------------------------------
+
+const conPuntiAsi = make({
+  classes: [{ classId: "mago", level: 8 }],
+  abilities: { for: 10, des: 12, cos: 12, int: 15, sag: 10, car: 10 },
+  originBoosts: { int: 2, sag: 1 },
+  asi: [
+    { classId: "mago", level: 4, boosts: { int: 2 } },
+    { classId: "mago", level: 8, boosts: { des: 1, cos: 1 } },
+  ],
+});
+assert.equal(abilityScore(conPuntiAsi, "int"), 19, "15 base + 2 origine + 2 ASI");
+assert.equal(abilityScore(conPuntiAsi, "des"), 13, "12 + 1 dal secondo ASI");
+assert.equal(abilityScore(conPuntiAsi, "for"), 10, "chi non riceve punti non si muove");
+// I derivati seguono: 19 dà +4, dove 15 dava +2.
+assert.equal(saveBonus(conPuntiAsi, "int").value, 4, "senza competenza è il solo modificatore");
+assert.equal(
+  saveBonus({ ...conPuntiAsi, saves: { ...conPuntiAsi.saves, int: 1 } }, "int").value,
+  4 + 3,
+  "con la competenza, +4 INT e +3 di bonus",
+);
+
+// Un ASI col talento invece dei punti non tocca i punteggi.
+assert.equal(
+  abilityScore({ ...conPuntiAsi, asi: [{ classId: "mago", level: 4, feat: "Grappler" }] }, "int"),
+  17,
+  "15 + 2 origine: il talento non dà punti",
+);
+
+// Somma quello che c'è scritto, anche se quel livello non spetta: quale ASI
+// spetti lo decide `asiSlots` in manual.ts, e portarlo qui legherebbe rules.ts
+// ai 23 KB dell'SRD.
+assert.equal(
+  abilityScore(make({ classes: [{ classId: "mago", level: 2 }], asi: [{ classId: "mago", level: 4, boosts: { int: 2 } }] }), "int"),
+  12,
+  "10 base + 2: rules.ts non giudica, somma",
 );
 
 console.log("✓ regole ok");

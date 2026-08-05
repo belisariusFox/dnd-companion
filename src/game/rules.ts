@@ -48,7 +48,12 @@ export function abilityMod(score: number): number {
  * del background senza dimenticarsene in una delle dodici formule che li usano.
  */
 export function abilityScore(c: Character, a: Ability): number {
-  return c.abilities[a] + (c.originBoosts?.[a] ?? 0);
+  // Somma quello che c'è scritto, senza chiedersi se quei livelli di ASI
+  // esistano davvero: **quale** ASI spetta lo deriva `asiSlots` in manual.ts, e
+  // portare quella domanda qui costringerebbe rules.ts a dipendere dai dati del
+  // manuale — 23 KB dell'SRD in ogni pagina che calcola un modificatore.
+  const asi = (c.asi ?? []).reduce((n, s) => n + (s.boosts?.[a] ?? 0), 0);
+  return c.abilities[a] + (c.originBoosts?.[a] ?? 0) + asi;
 }
 
 export function totalLevel(c: Character): number {

@@ -1,5 +1,6 @@
 import {
   emptyCharacter,
+  type AsiScelta,
   type Attack,
   type Character,
   type ClassLevel,
@@ -97,6 +98,61 @@ function parseCustomClass(raw: unknown): CustomClass | null {
       ? (ability as Ability)
       : null,
   };
+}
+
+/**
+ * Le scelte degli ASI come arrivano dal database.
+ *
+ * Non si controlla che quei livelli **spettino** davvero: quello lo sa
+ * `asiSlots`, che vive in manual.ts insieme ai dati del manuale, e tirarlo qui
+ * dentro farebbe dipendere il parser da 23 KB di SRD. Una voce per un livello
+ * che il personaggio non ha resta salvata e semplicemente non si vede: se poi
+ * quel livello arriva, ritorna con i suoi punti — che è meglio di cancellarla
+ * mentre qualcuno sta ancora compilando.
+ *
+ * Qui si controlla la **forma**: caratteristiche vere, valori 1 o 2, livelli
+ * nella scala, e una voce sola per classe e livello.
+ */
+export function parseAsi(raw: unknown): AsiScelta[] {
+  if (!Array.isArray(raw)) return [];
+
+  const visti = new Set<string>();
+  const out: AsiScelta[] = [];
+
+  for (const r of raw.slice(0, 40)) {
+    if (typeof r !== "object" || r === null) continue;
+    const v = r as Record<string, unknown>;
+
+    const classId = str(v.classId, 64);
+    const level = int(v.level, 0);
+    if (!classId || level < 1 || level > 20) continue;
+
+    // Due voci per lo stesso ASI sarebbero due volte gli stessi punti.
+    const chiave = `${classId}:${level}`;
+    if (visti.has(chiave)) continue;
+    visti.add(chiave);
+
+    const boosts: Partial<Record<Ability, number>> = {};
+    const grezzi = typeof v.boosts === "object" && v.boosts !== null ? (v.boosts as Record<string, unknown>) : {};
+    for (const a of ABILITIES) {
+      const n = grezzi[a];
+      if (n === 1 || n === 2) boosts[a] = n;
+    }
+
+    const feat = str(v.feat, 120);
+
+    // Una voce vuota non è una scelta: non occupa spazio nel database.
+    if (Object.keys(boosts).length === 0 && !feat) continue;
+
+    out.push({
+      classId,
+      level,
+      ...(Object.keys(boosts).length > 0 ? { boosts } : {}),
+      ...(feat ? { feat } : {}),
+    });
+  }
+
+  return out;
 }
 
 export function parseClasses(raw: unknown): ClassLevel[] {
@@ -241,6 +297,7 @@ export function hydrateCharacter(raw: unknown, id: string, name = "Senza nome"):
         ([k, v]) => (ABILITIES as readonly string[]).includes(k) && (v === 1 || v === 2),
       ),
     ),
+    asi: parseAsi(c.asi),
     // Riga esplicita e non lasciata allo spread `...c`: è l'unico punto dove il
     // percorso viene controllato prima di finire in un <img>.
     portrait: portraitPath(c.portrait),

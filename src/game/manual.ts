@@ -1,4 +1,4 @@
-import { classInfo, type Character } from "./character.ts";
+import { classInfo, type AsiScelta, type Character } from "./character.ts";
 import { BACKGROUNDS, SKILLS, SPECIES, type Ability, type SkillId } from "./data.ts";
 import {
   BACKGROUND_GRANTS,
@@ -138,6 +138,68 @@ export function subclassFeatures(classId: string, subclass: string, level: numbe
   return (SUBCLASS_FEATURES[trovata.key] ?? [])
     .filter((f) => f.level <= level)
     .map((f) => ({ name: f.name, level: f.level, key: f.key }));
+}
+
+/**
+ * A quali livelli questo personaggio prende un Aumento dei Punteggi di
+ * Caratteristica, una voce per classe.
+ *
+ * Derivati e non scritti a mano: i livelli stanno già nei privilegi (4, 8, 12,
+ * 16 per tutti, e **6 e 14 in più per il Guerriero**), e una tabella accanto ai
+ * dati dimenticherebbe proprio quell'eccezione.
+ *
+ * Nel multiclasse ogni classe porta i suoi: un Guerriero 4 / Mago 4 ha due ASI,
+ * non uno — è il livello **di classe** che conta, non il totale.
+ */
+export function asiSlots(c: Character): { classId: string; level: number }[] {
+  const out: { classId: string; level: number }[] = [];
+
+  for (const cl of c.classes) {
+    for (const f of classFeatures(cl.classId, cl.level)) {
+      if (f.name === "Ability Score Improvement" && f.level !== undefined) {
+        out.push({ classId: cl.classId, level: f.level });
+      }
+    }
+  }
+
+  return out.sort((a, b) => a.level - b.level || a.classId.localeCompare(b.classId, "it"));
+}
+
+/**
+ * La scelta salvata per un ASI, se c'è.
+ *
+ * L'abbinamento è per classe **e** livello: nel multiclasse «il 4°» da solo non
+ * identifica niente.
+ */
+export function asiFor(c: Character, classId: string, level: number): AsiScelta | undefined {
+  return (c.asi ?? []).find((s) => s.classId === classId && s.level === level);
+}
+
+/**
+ * Controlla i punti di un ASI: **+2 su una** o **+1 su due**, e nient'altro.
+ *
+ * Regola diversa da quella dell'origine, che ammette anche «+1 a tutte tre» e
+ * solo fra le tre del background: sono due cose che si somigliano e non sono la
+ * stessa, quindi due funzioni invece di un parametro.
+ *
+ * Restituisce la frase da mostrare, o `null` se va bene.
+ */
+export function asiBoostsError(boosts: Partial<Record<Ability, number>>): string | null {
+  const valori = Object.entries(boosts).filter(([, n]) => n && n > 0);
+  if (valori.length === 0) return null; // Non compilato: legittimo.
+
+  const totale = valori.reduce((n, [, v]) => n + (v ?? 0), 0);
+  if (totale !== 2) return `L'aumento vale 2 punti in tutto, ne hai distribuiti ${totale}.`;
+
+  const forma = valori
+    .map(([, v]) => v ?? 0)
+    .sort((a, b) => b - a)
+    .join("+");
+  if (forma !== "2" && forma !== "1+1") {
+    return "Le forme ammesse sono +2 su una caratteristica, oppure +1 su due.";
+  }
+
+  return null;
 }
 
 /**
