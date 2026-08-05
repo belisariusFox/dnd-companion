@@ -259,6 +259,117 @@ export const CLASS_FEATURES: Record<
   ],
 };
 
+/**
+ * Sottoclassi che l'SRD copre, per classe dell'app. Una ciascuna: il PHB ne ha
+ * quattro, e le altre restano testo libero sulla scheda.
+ */
+export const SUBCLASSES: Record<
+  string,
+  readonly { readonly key: string; readonly name: string }[]
+> = {
+  guerriero: [{ key: "srd-2024_champion", name: "Champion" }],
+  druido: [{ key: "srd-2024_circle-of-the-land", name: "Circle of the Land" }],
+  bardo: [{ key: "srd-2024_college-of-lore", name: "College of Lore" }],
+  stregone: [{ key: "srd-2024_draconic-sorcery", name: "Draconic Sorcery" }],
+  mago: [{ key: "srd-2024_evoker", name: "Evoker" }],
+  warlock: [{ key: "srd-2024_fiend-patron", name: "Fiend Patron" }],
+  ranger: [{ key: "srd-2024_hunter", name: "Hunter" }],
+  chierico: [{ key: "srd-2024_life-domain", name: "Life Domain" }],
+  paladino: [{ key: "srd-2024_oath-of-devotion", name: "Oath of Devotion" }],
+  barbaro: [{ key: "srd-2024_path-of-the-berserker", name: "Path of the Berserker" }],
+  ladro: [{ key: "srd-2024_thief", name: "Thief" }],
+  monaco: [{ key: "srd-2024_warrior-of-the-open-hand", name: "Warrior of the Open Hand" }],
+};
+
+/** Privilegi di una sottoclasse, per la sua chiave. Stessa forma di CLASS_FEATURES. */
+export const SUBCLASS_FEATURES: Record<
+  string,
+  readonly { readonly level: number; readonly name: string; readonly key: string }[]
+> = {
+  "srd-2024_champion": [
+    { level: 3, name: "Improved Critical", key: "srd-2024_fighter_champion_improved-critical" },
+    { level: 3, name: "Remarkable Athlete", key: "srd-2024_fighter_champion_remarkable-athlete" },
+    { level: 7, name: "Additional Fighting Style", key: "srd-2024_fighter_champion_additional-fighting-style" },
+    { level: 10, name: "Heroic Warrior", key: "srd-2024_fighter_champion_heroic-warrior" },
+    { level: 15, name: "Superior Critical", key: "srd-2024_fighter_champion_superior-critical" },
+    { level: 18, name: "Survivor", key: "srd-2024_fighter_champion_survivor" },
+  ],
+  "srd-2024_circle-of-the-land": [
+    { level: 3, name: "Circle of the Land Spells", key: "srd-2024_druid_circle-of-the-land_spell-list" },
+    { level: 3, name: "Land's Aid", key: "srd-2024_druid_circle-of-the-land_lands-aid" },
+    { level: 6, name: "Natural Recovery", key: "srd-2024_druid_circle-of-the-land_natural-recovery" },
+    { level: 10, name: "Nature's Ward", key: "srd-2024_druid_circle-of-the-land_natures-ward" },
+    { level: 14, name: "Nature's Sanctuary", key: "srd-2024_druid_circle-of-the-land_natures-sanctuary" },
+  ],
+  "srd-2024_college-of-lore": [
+    { level: 3, name: "Bonus Proficiencies", key: "srd-2024_college-of-lore_bonus-proficiencies" },
+    { level: 3, name: "Cutting Words", key: "srd-2024_college-of-lore_cutting-words" },
+    { level: 6, name: "Magical Discoveries", key: "srd-2024_college-of-lore_magical-discoveries" },
+    { level: 14, name: "Peerless Skill", key: "srd-2024_college-of-lore_peerless-skill" },
+  ],
+  "srd-2024_draconic-sorcery": [
+    { level: 3, name: "Draconic Resilience", key: "srd-2024_sorcerer_draconic-sorcery_draconic-resilience" },
+    { level: 3, name: "Draconic Spells", key: "srd-2024_sorcerer_draconic-sorcery_draconic-spells" },
+    { level: 6, name: "Elemental Affinity", key: "srd-2024_sorcerer_draconic-sorcery_elemental-affinity" },
+    { level: 14, name: "Dragon Wings", key: "srd-2024_sorcerer_draconic-sorcery_dragon-wings" },
+    { level: 19, name: "Dragon Companion", key: "srd-2024_sorcerer_draconic-sorcery_dragon-companion" },
+  ],
+  "srd-2024_evoker": [
+    { level: 3, name: "Evocation Savant", key: "srd-2024_wizard_evoker_evocation-savant" },
+    { level: 3, name: "Potent Cantrip", key: "srd-2024_wizard_evoker_potent-cantrip" },
+    { level: 6, name: "Sculpt Spells", key: "srd-2024_wizard_evoker_sculpt-spells" },
+    { level: 10, name: "Empowered Evocation", key: "srd-2024_wizard_evoker_empowered-evocation" },
+    { level: 14, name: "Overchannel", key: "srd-2024_wizard_evoker_overchannel" },
+  ],
+  "srd-2024_fiend-patron": [
+    { level: 3, name: "Dark One's Blessing", key: "srd-2024_warlock_fiend-patron_dark-ones-blessing" },
+    { level: 3, name: "Fiend Spells", key: "srd-2024_warlock_fiend-patron_fiend-spells" },
+    { level: 6, name: "Dark One's Own Luck", key: "srd-2024_warlock_fiend-patron_dark-ones-own-luck" },
+    { level: 10, name: "Fiendish Resilience", key: "srd-2024_warlock_fiend-patron_fiendish-resilience" },
+    { level: 14, name: "Hurl Through Hell", key: "srd-2024_warlock_fiend-patron_hurl-through-hell" },
+  ],
+  "srd-2024_hunter": [
+    { level: 3, name: "Hunter's Lore", key: "srd-2024_ranger_hunter_hunters-lore" },
+    { level: 3, name: "Hunter's Prey", key: "srd-2024_ranger_hunter_hunters-prey" },
+    { level: 7, name: "Defensive Tactics", key: "srd-2024_ranger_hunter_defensive-tactics" },
+    { level: 11, name: "Superior Hunter's Prey", key: "srd-2024_ranger_hunter_superior-hunters-prey" },
+    { level: 15, name: "Superior Hunter's Defense", key: "srd-2024_ranger_hunter_superior-hunters-defense" },
+  ],
+  "srd-2024_life-domain": [
+    { level: 3, name: "Disciple of Life", key: "srd-2024_cleric_life-domain_disciple-of-life" },
+    { level: 3, name: "Life Domain Spells", key: "srd-2024_cleric_life-domain_life-domain-spells" },
+    { level: 3, name: "Preserve Life", key: "srd-2024_cleric_life-domain_preserve-life" },
+    { level: 6, name: "Blessed Healer", key: "srd-2024_cleric_life-domain_blessed-healer" },
+    { level: 17, name: "Supreme Healing", key: "srd-2024_cleric_life-domain_supreme-healing" },
+  ],
+  "srd-2024_oath-of-devotion": [
+    { level: 3, name: "Oath of Devotion Spells", key: "srd-2024_paladin_oath-of-devotion_spells" },
+    { level: 3, name: "Sacred Weapon", key: "srd-2024_paladin_oath-of-devotion_sacred-weapon" },
+    { level: 7, name: "Aura of Devotion", key: "srd-2024_paladin_oath-of-devotion_aura-of-devotion" },
+    { level: 15, name: "Smite of Protection", key: "srd-2024_paladin_oath-of-devotion_smite-of-protection" },
+    { level: 20, name: "Holy Nimbus", key: "srd-2024_paladin_oath-of-devotion_holy-nimbus" },
+  ],
+  "srd-2024_path-of-the-berserker": [
+    { level: 3, name: "Frenzy", key: "srd-2024_path-of-the-berserker_frenzy" },
+    { level: 6, name: "Mindless Rage", key: "srd-2024_path-of-the-berserker_mindless-rage" },
+    { level: 10, name: "Retaliation", key: "srd-2024_path-of-the-berserker_retaliation" },
+    { level: 14, name: "Intimidating Presence", key: "srd-2024_path-of-the-berserker_intimidating-presence" },
+  ],
+  "srd-2024_thief": [
+    { level: 3, name: "Fast Hands", key: "srd-2024_rogue_thief_fast-hands" },
+    { level: 3, name: "Second-Story Work", key: "srd-2024_rogue_thief_second-story-work" },
+    { level: 9, name: "Supreme Sneak", key: "srd-2024_rogue_thief_supreme-sneak" },
+    { level: 13, name: "Use Magic Device", key: "srd-2024_rogue_thief_use-magic-device" },
+    { level: 17, name: "Thief's Reflexes", key: "srd-2024_rogue_thief_thiefs-reflexes" },
+  ],
+  "srd-2024_warrior-of-the-open-hand": [
+    { level: 3, name: "Open Hand Technique", key: "srd-2024_monk_warrior-of-the-open-hand_open-hand-technique" },
+    { level: 6, name: "Wholeness of Body", key: "srd-2024_monk_warrior-of-the-open-hand_wholeness-of-body" },
+    { level: 11, name: "Fleet Step", key: "srd-2024_monk_warrior-of-the-open-hand_fleet-step" },
+    { level: 17, name: "Quivering Palm", key: "srd-2024_monk_warrior-of-the-open-hand_quivering-palm" },
+  ],
+};
+
 /** Tratti di specie dall'SRD. L'Aasimar non c'è: il ripiego sta in manual.ts. */
 export const SPECIES_SRD: Record<
   string,

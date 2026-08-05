@@ -6,7 +6,12 @@ import {
   SPECIES_TRAITS,
 } from "./manual-data.generated.ts";
 import { PUGILIST_FEATURES } from "./pugilist.ts";
-import { CLASS_FEATURES, SPECIES_SRD } from "./srd-data.generated.ts";
+import {
+  CLASS_FEATURES,
+  SPECIES_SRD,
+  SUBCLASSES,
+  SUBCLASS_FEATURES,
+} from "./srd-data.generated.ts";
 import { wikiTerm } from "../lib/wiki.ts";
 
 /**
@@ -102,6 +107,40 @@ export function classFeatures(classId: string, level: number): ManualItem[] {
 }
 
 /**
+ * Sottoclassi che l'app sa descrivere, per classe. Vuoto = nessuna, e il campo
+ * sulla scheda resta testo libero.
+ *
+ * L'SRD ne copre **una per classe**; il PHB ne ha quattro. Chi gioca le altre
+ * scrive il nome a mano e non vede i loro privilegi: un elenco che si ferma alla
+ * prima sarebbe peggio, perché sembrerebbe completo.
+ */
+export function subclassesFor(classId: string): readonly { key: string; name: string }[] {
+  return SUBCLASSES[classId] ?? [];
+}
+
+/**
+ * Privilegi della sottoclasse fino al livello raggiunto.
+ *
+ * `subclass` nella scheda è l'**etichetta** e non una chiave: le schede scritte
+ * prima di questa tabella hanno lì dentro quello che il giocatore ha battuto, e
+ * una migrazione per un campo di testo sarebbe più rischiosa del problema.
+ * L'abbinamento è quindi per nome, tollerante a maiuscole e spazi come
+ * `chiavePerEtichetta` — e chi ha scritto una sottoclasse fuori SRD semplicemente
+ * non trova niente, che è il comportamento voluto.
+ */
+export function subclassFeatures(classId: string, subclass: string, level: number): ManualItem[] {
+  const q = etichettaNormale(subclass ?? "");
+  if (!q) return [];
+
+  const trovata = subclassesFor(classId).find((s) => etichettaNormale(s.name) === q);
+  if (!trovata) return [];
+
+  return (SUBCLASS_FEATURES[trovata.key] ?? [])
+    .filter((f) => f.level <= level)
+    .map((f) => ({ name: f.name, level: f.level, key: f.key }));
+}
+
+/**
  * Quanti colpi dà l'azione di Attacco.
  *
  * Non c'è una tabella scritta a mano: i nomi stanno già nei privilegi di classe,
@@ -165,13 +204,22 @@ export function classGroups(c: Character): ManualGroup[] {
   return c.classes
     .map((cl) => {
       const label = classInfo(cl).label;
+
+      // Classe e sottoclasse in un elenco solo, ordinato per livello: «cosa
+      // prendo al 6°» è una domanda sola, e due liste separate la farebbero
+      // cercare in due posti.
+      const items = [
+        ...classFeatures(cl.classId, cl.level),
+        ...subclassFeatures(cl.classId, cl.subclass ?? "", cl.level),
+      ].sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.name.localeCompare(b.name, "en"));
+
       return {
-        source: `${label} ${cl.level}`,
+        source: `${label} ${cl.level}${cl.subclass ? ` · ${cl.subclass}` : ""}`,
         // Il Pugilist è di terze parti e sul wiki non c'è: senza `term` il chip
         // «cerca» non compare, invece di portare a una ricerca che non troverà
         // niente. Il suo testo è in casa, quindi non c'è nessuno da mandare fuori.
         term: wikiTerm(label) ? label : "",
-        items: classFeatures(cl.classId, cl.level),
+        items,
       };
     })
     .filter((g) => g.items.length > 0);
