@@ -41,6 +41,7 @@ import {
   speciesTraits,
   type OriginBoosts,
 } from "@/game/manual.ts";
+import { AsiRows } from "@/components/asi-rows";
 import { BACKGROUND_GRANTS } from "@/game/manual-data.generated.ts";
 
 export function SheetForm({
@@ -211,6 +212,18 @@ export function SheetForm({
             </p>
           )}
         </div>
+      </Section>
+
+      {/* Dopo i punteggi e prima dei tiri salvezza: è l'ordine in cui si
+          compila, e gli ASI cambiano proprio i numeri di sopra. Il blocco non
+          compare finché non si arriva al 4°. */}
+      <Section title="Aumenti dei punteggi">
+        <AsiRows c={c} />
+        <p className="mt-2 max-w-[62ch] text-[0.8125rem] text-ink-muted">
+          Uno per ogni livello che lo concede: 4°, 8°, 12° e 16°, e per il Guerriero anche 6° e 14°.
+          A ognuno si mettono <strong>+2 su una caratteristica o +1 su due</strong>, oppure si
+          scrive il talento preso al loro posto.
+        </p>
       </Section>
 
       <Section title="Tiri Salvezza">

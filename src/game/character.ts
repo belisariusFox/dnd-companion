@@ -36,6 +36,27 @@ export type CustomClass = ClassInfo;
 /** Livello di competenza in una prova: nessuna, competente, esperto (raddoppia il BC). */
 export type Proficiency = 0 | 1 | 2;
 
+/**
+ * Cosa si è preso a un livello di Aumento dei Punteggi di Caratteristica.
+ *
+ * Nelle regole 2024 l'ASI **è** un talento (quello che si chiama «Ability Score
+ * Improvement»), e a quel livello si sceglie fra quello e un altro. Qui le due
+ * strade restano due campi perché fanno cose diverse: i punti entrano nei
+ * calcoli, il talento è una riga da leggere.
+ *
+ * Compilarne uno non cancella l'altro: chi cambia idea a metà lo vede, invece di
+ * scoprire che il primo è sparito.
+ */
+export type AsiScelta = {
+  /** Di quale classe è questo ASI: nel multiclasse i livelli si ripetono. */
+  classId: string;
+  level: number;
+  /** +2 su una caratteristica, oppure +1 su due. */
+  boosts?: Partial<Record<Ability, number>>;
+  /** Il talento preso al posto dei punti. Testo libero: l'SRD ne copre due su ~15. */
+  feat?: string;
+};
+
 export type ClassLevel = {
   /** Chiave di una classe ufficiale, oppure un identificativo libero se `custom` è presente. */
   classId: string;
@@ -194,6 +215,19 @@ export type Character = {
    * non si compila qui.
    */
   originBoosts?: Partial<Record<Ability, number>>;
+  /**
+   * Cosa si è preso a ogni livello di Aumento dei Punteggi di Caratteristica
+   * (4°, 8°, 12°, 16°, e per il Guerriero anche 6° e 14°): i punti, **oppure**
+   * un talento.
+   *
+   * Una voce per livello e non una somma sola: si vede quale ASI ha dato cosa, e
+   * scendendo di livello i suoi punti spariscono da sé invece di restare in un
+   * totale che nessuno sa più scomporre.
+   *
+   * `classId` serve per il multiclasse: un Guerriero 4 / Mago 4 ha **due** ASI,
+   * entrambi «al 4°» ma di classi diverse.
+   */
+  asi?: AsiScelta[];
   saves: Record<Ability, Proficiency>;
   skills: Partial<Record<SkillId, Proficiency>>;
 

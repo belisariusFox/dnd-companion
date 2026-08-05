@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   fromJson,
   hydrateCharacter,
+  parseAsi,
   parseAttacks,
   parseClasses,
   parseFeatures,
@@ -275,5 +276,52 @@ assert.equal(
   2000,
   "tagliate: finiscono sotto gli occhi dei giocatori",
 );
+
+
+// --- ASI ------------------------------------------------------------------
+
+// Forma buona: passa intera.
+assert.deepEqual(parseAsi([{ classId: "guerriero", level: 4, boosts: { for: 2 } }]), [
+  { classId: "guerriero", level: 4, boosts: { for: 2 } },
+]);
+assert.deepEqual(parseAsi([{ classId: "mago", level: 8, feat: " Grappler " }]), [
+  { classId: "mago", level: 8, feat: "Grappler" },
+]);
+
+// Valori che non sono punti: scartati uno per uno, non tutta la voce.
+assert.deepEqual(
+  parseAsi([{ classId: "mago", level: 4, boosts: { int: 2, fantasia: 1, des: 3, cos: 0 } }])[0].boosts,
+  { int: 2 },
+);
+
+// Una voce senza niente dentro non è una scelta.
+assert.deepEqual(parseAsi([{ classId: "mago", level: 4 }]), []);
+assert.deepEqual(parseAsi([{ classId: "mago", level: 4, boosts: {}, feat: "  " }]), []);
+
+// Livelli fuori scala e classi vuote: fuori.
+assert.deepEqual(parseAsi([{ classId: "mago", level: 0, boosts: { int: 2 } }]), []);
+assert.deepEqual(parseAsi([{ classId: "mago", level: 21, boosts: { int: 2 } }]), []);
+assert.deepEqual(parseAsi([{ classId: "  ", level: 4, boosts: { int: 2 } }]), []);
+
+// Due voci per lo stesso ASI sarebbero due volte gli stessi punti: vince la prima.
+const doppio = parseAsi([
+  { classId: "mago", level: 4, boosts: { int: 2 } },
+  { classId: "mago", level: 4, boosts: { des: 2 } },
+]);
+assert.equal(doppio.length, 1);
+assert.deepEqual(doppio[0].boosts, { int: 2 });
+
+// Stesso livello ma classi diverse è legittimo: nel multiclasse sono due ASI.
+assert.equal(
+  parseAsi([
+    { classId: "mago", level: 4, boosts: { int: 2 } },
+    { classId: "guerriero", level: 4, boosts: { for: 2 } },
+  ]).length,
+  2,
+);
+
+// Non è un array: lista vuota, non un'eccezione.
+assert.deepEqual(parseAsi(null), []);
+assert.deepEqual(parseAsi({ classId: "mago" }), []);
 
 console.log("✓ validatori ok");

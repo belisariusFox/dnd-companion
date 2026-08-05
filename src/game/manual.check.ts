@@ -6,6 +6,9 @@ import { BACKGROUND_GRANTS } from "./manual-data.generated.ts";
 import {
   backgroundGrants,
   backgroundOf,
+  asiBoostsError,
+  asiFor,
+  asiSlots,
   attacksPerAction,
   classFeatures,
   subclassFeatures,
@@ -408,5 +411,49 @@ assert.equal(
   3,
   "3 del Guerriero, non 3+2",
 );
+
+// --- ASI: quali livelli, e cosa ci si può mettere --------------------------
+
+// Derivati dai dati: il Guerriero ne ha due in più, ed è l'eccezione che una
+// tabella scritta a mano dimenticherebbe.
+const livelliDi = (classes: Character["classes"]) => asiSlots(make({ classes })).map((s) => s.level);
+assert.deepEqual(livelliDi([{ classId: "mago", level: 3 }]), [], "prima del 4° nessuno");
+assert.deepEqual(livelliDi([{ classId: "mago", level: 4 }]), [4]);
+assert.deepEqual(livelliDi([{ classId: "mago", level: 16 }]), [4, 8, 12, 16]);
+assert.deepEqual(livelliDi([{ classId: "guerriero", level: 16 }]), [4, 6, 8, 12, 14, 16], "il Guerriero ne ha sei");
+
+// Multiclasse: conta il livello **di classe**, non il totale. Un Guerriero 4 /
+// Mago 4 è di 8° livello ma ha due ASI, non quelli di un personaggio di 8°.
+const misto8 = asiSlots(
+  make({
+    classes: [
+      { classId: "guerriero", level: 4 },
+      { classId: "mago", level: 4 },
+    ],
+  }),
+);
+assert.deepEqual(misto8, [
+  { classId: "guerriero", level: 4 },
+  { classId: "mago", level: 4 },
+]);
+
+// L'abbinamento della scelta salvata è per classe **e** livello.
+const conAsi = make({
+  classes: [
+    { classId: "guerriero", level: 4 },
+    { classId: "mago", level: 4 },
+  ],
+  asi: [{ classId: "mago", level: 4, boosts: { int: 2 } }],
+});
+assert.deepEqual(asiFor(conAsi, "mago", 4)?.boosts, { int: 2 });
+assert.equal(asiFor(conAsi, "guerriero", 4), undefined, "stesso livello, altra classe: non è la sua");
+
+// Le due forme ammesse, e nient'altro. Diversa dall'origine, che ne ammette tre.
+assert.equal(asiBoostsError({}), null, "non compilato non è un errore");
+assert.equal(asiBoostsError({ for: 2 }), null, "+2 su una");
+assert.equal(asiBoostsError({ for: 1, des: 1 }), null, "+1 su due");
+assert.match(asiBoostsError({ for: 1 }) ?? "", /2 punti in tutto/);
+assert.match(asiBoostsError({ for: 2, des: 1 }) ?? "", /2 punti in tutto/);
+assert.match(asiBoostsError({ for: 1, des: 1, cos: 1 }) ?? "", /2 punti in tutto/, "+1+1+1 è dell'origine, non dell'ASI");
 
 console.log("✓ dati di manuale ok");
