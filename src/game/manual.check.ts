@@ -6,6 +6,7 @@ import { BACKGROUND_GRANTS } from "./manual-data.generated.ts";
 import {
   backgroundGrants,
   backgroundOf,
+  attacksPerAction,
   classFeatures,
   classGroups,
   cleanOriginBoosts,
@@ -325,5 +326,34 @@ assert.equal(chiavePerEtichetta(SPECIES, "   "), "", "solo spazi: vuoto");
 // effetto collaterale.
 assert.ok(speciesGroup(make({ species: "dragonide" })), "il gruppo si trova col minuscolo");
 assert.ok(backgroundGrants(make({ background: "  Accolito " })), "e così il background");
+
+// --- Attacchi per azione ---------------------------------------------------
+//
+// Derivati dai privilegi e non da una tabella a mano: questi assert sono ciò
+// che se ne accorge se un giorno i nomi nei dati cambiano.
+const attacchiDi = (classes: Character["classes"]) => attacksPerAction(make({ classes }));
+assert.equal(attacchiDi([{ classId: "mago", level: 20 }]), 1, "il Mago non ha Extra Attack");
+assert.equal(attacchiDi([{ classId: "guerriero", level: 4 }]), 1, "arriva al 5°, non prima");
+assert.equal(attacchiDi([{ classId: "guerriero", level: 5 }]), 2);
+assert.equal(attacchiDi([{ classId: "guerriero", level: 11 }]), 3);
+assert.equal(attacchiDi([{ classId: "guerriero", level: 20 }]), 4);
+assert.equal(attacchiDi([{ classId: "ranger", level: 5 }]), 2);
+assert.equal(attacchiDi([{ classId: "pugilist", level: 5 }]), 2, "anche fuori dall'SRD");
+assert.equal(
+  attacchiDi([
+    { classId: "ranger", level: 5 },
+    { classId: "ladro", level: 5 },
+  ]),
+  2,
+  "multiclasse: vince la migliore, non si somma",
+);
+assert.equal(
+  attacchiDi([
+    { classId: "guerriero", level: 11 },
+    { classId: "monaco", level: 5 },
+  ]),
+  3,
+  "3 del Guerriero, non 3+2",
+);
 
 console.log("✓ dati di manuale ok");

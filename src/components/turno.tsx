@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { dichiaraIniziativa } from "@/app/actions";
+import { dichiaraIniziativa, segnaUso } from "@/app/actions";
 import { StepButton, usePf } from "@/components/hp-track";
 import { numClass, sign } from "@/components/ui";
-import type { TurnStatus } from "@/game/encounter.ts";
+import { USI, type TurnStatus, type Uso, type UsoTurno } from "@/game/encounter.ts";
 
 /**
  * Il combattimento visto dalla propria scheda.
@@ -19,12 +19,15 @@ export function BannerTurno({
   stato,
   characterId,
   bonus,
+  attacchi,
   canEdit,
 }: {
   stato: TurnStatus;
   characterId: string;
   /** Il bonus di iniziativa del personaggio, mostrato accanto al campo del dado. */
   bonus: number;
+  /** Quanti colpi dà l'azione di Attacco: mostrato solo se più di uno. */
+  attacchi: number;
   canEdit: boolean;
 }) {
   const testo = !stato.started
@@ -57,6 +60,70 @@ export function BannerTurno({
       {/* Finestra per dichiarare l'iniziativa: solo prima che parta il primo
           turno, perché dopo riordinare la fila sposterebbe il giro. */}
       {!stato.started && canEdit ? <Iniziativa characterId={characterId} bonus={bonus} /> : null}
+
+      {stato.started && canEdit ? (
+        <UsiDelTurno characterId={characterId} usato={stato.usato} attacchi={attacchi} />
+      ) : null}
+    </div>
+  );
+}
+
+const ETICHETTE: Record<Uso, string> = {
+  azione: "Azione",
+  bonus: "Bonus",
+  reazione: "Reazione",
+};
+
+/**
+ * Le tre caselle dell'economia del turno.
+ *
+ * Si azzerano da sole quando il giro entra sul tuo turno — l'azzeramento sta in
+ * `avanzaTurno`, non qui — quindi non c'è nessun «nuovo turno» da premere.
+ *
+ * **Tutte e tre spuntabili sempre**, anche quando non tocca a te: la reazione si
+ * spende nel turno di un altro, ed è il caso per cui questa riga esiste.
+ */
+function UsiDelTurno({
+  characterId,
+  usato,
+  attacchi,
+}: {
+  characterId: string;
+  usato: UsoTurno;
+  attacchi: number;
+}) {
+  const [inCorso, avvia] = useTransition();
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-rule pt-3">
+      {USI.map((uso) => {
+        const acceso = usato[uso] === true;
+        return (
+          <button
+            key={uso}
+            type="button"
+            disabled={inCorso}
+            aria-pressed={acceso}
+            onClick={() => avvia(() => void segnaUso(characterId, uso, !acceso))}
+            className={`label-caps min-h-11 rounded-md px-2.5 transition-colors duration-150 disabled:opacity-40 ${
+              acceso
+                ? "bg-accent text-on-accent"
+                : "border border-rule text-ink-faint hover:border-accent hover:text-accent"
+            }`}
+          >
+            {ETICHETTE[uso]}
+          </button>
+        );
+      })}
+
+      {/* Solo se ne hai più di uno: «× 1» è rumore. Il numero dice quanti ne dà
+          l'azione di Attacco, non quanti ne restano — quello si tiene a mente
+          per dieci secondi. */}
+      {attacchi > 1 ? (
+        <span className="label-caps ml-auto">
+          Attacchi <span className="num text-[1rem] text-ink">× {attacchi}</span>
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -5,13 +5,14 @@ import dynamic from "next/dynamic";
 import {
   aggiungiCombattente,
   avanzaTurno,
+  segnaUsoCombattente,
   impostaIniziativa,
   indietroTurno,
   rimuoviCombattente,
   terminaScontro,
 } from "@/app/actions";
 import { inputClass, numClass } from "@/components/ui";
-import { activeCombatant, type Encounter } from "@/game/encounter.ts";
+import { USI, activeCombatant, type Combatant, type Encounter, type Uso } from "@/game/encounter.ts";
 
 /**
  * Il pannello del bestiario si scarica quando compare, non quando compare la
@@ -79,7 +80,10 @@ export function EncounterBoard({
           return (
             <li
               key={c.id}
-              className={`flex min-h-14 items-center gap-3 border-b border-rule py-2 ${
+              // `flex-wrap` più il minimo sul nome: i comandi del DM (campo
+              // iniziativa e bottone) più i tre puntini non stanno in riga su un
+              // telefono, e senza andare a capo il nome si riduceva a «B.».
+              className={`flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2 ${
                 diTurno ? "bg-accent-weak" : ""
               }`}
             >
@@ -93,14 +97,25 @@ export function EncounterBoard({
                 {c.initiative}
               </span>
 
-              <span className="min-w-0 flex-1">
+              <span className="min-w-40 flex-1">
                 <span className={`block truncate text-[1.0625rem] ${diTurno ? "font-bold" : ""}`}>
                   {c.name}
                   {diTurno ? <span className="label-caps ml-2 text-accent">di turno</span> : null}
                 </span>
-                <span className="label-caps">
-                  {c.kind === "png" ? "PNG" : "PG"}
-                  {c.ac !== undefined ? ` · CA ${c.ac}` : ""}
+                {/* I puntini stanno qui e non in riga con l'iniziativa: là
+                    facevano traboccare la riga su un telefono, e il campo
+                    dell'iniziativa finiva fuori schermo. Questa riga parla già
+                    di stato, quindi è anche il posto giusto. */}
+                <span className="flex flex-wrap items-center gap-x-1.5">
+                  <PuntiUso
+                    encounterId={e.id}
+                    combatant={c}
+                    canControl={canControl}
+                    disabilitato={inCorso}
+                  />
+                  <span className="label-caps">
+                    {c.kind === "png" ? "PNG" : "PG"}
+                    {c.ac !== undefined ? ` · CA ${c.ac}` : ""}
                   {/* Due sorgenti perché sono due cose diverse: un mostro
                       improvvisato porta i suoi PF dentro lo scontro, una scheda
                       li tiene nella scheda e li cambia mentre si gioca. */}
@@ -110,11 +125,12 @@ export function EncounterBoard({
                     if (c.maxHp !== undefined) return ` · PF ${c.hp ?? 0}/${c.maxHp}`;
                     return "";
                   })()}
+                  </span>
                 </span>
               </span>
 
               {canControl ? (
-                <span className="flex shrink-0 items-center gap-1.5" data-print="hide">
+                <span className="ml-auto flex shrink-0 items-center gap-1.5" data-print="hide">
                   <label className="sr-only" htmlFor={`init-${c.id}`}>
                     Iniziativa di {c.name}
                   </label>
@@ -219,3 +235,74 @@ export function EncounterBoard({
     </div>
   );
 }
+
+const NOMI_USO: Record<Uso, string> = {
+  azione: "Azione",
+  bonus: "Azione bonus",
+  reazione: "Reazione",
+};
+
+/**
+ * I tre usi del turno, a colpo d'occhio.
+ *
+ * Puntini e non tre bottoni etichettati: sono sei righe, e qui l'informazione
+ * serve a vedersi tutta insieme — le etichette stanno sulla scheda, dove il
+ * giocatore agisce sulla propria. Il nome resta nel `title` e in `aria-label`.
+ *
+ * Per il DM sono bottoni, così può segnarli anche sui mostri, che una scheda non
+ * ce l'hanno. Per un giocatore restano `<span>`: la funzione SQL gli rifiuterebbe
+ * la riga di un altro, e un comando che porta a un rifiuto non va mostrato.
+ */
+function PuntiUso({
+  encounterId,
+  combatant,
+  canControl,
+  disabilitato,
+}: {
+  encounterId: string;
+  combatant: Combatant;
+  canControl: boolean;
+  disabilitato: boolean;
+}) {
+  const [inCorso, avvia] = useTransition();
+
+  return (
+    <span className="flex shrink-0 items-center gap-1" data-print="hide">
+      {USI.map((uso) => {
+        const acceso = combatant.usato?.[uso] === true;
+        const colore = acceso ? "bg-accent" : "bg-rule";
+        const etichetta = `${NOMI_USO[uso]}: ${acceso ? "spesa" : "libera"}`;
+
+        if (!canControl) {
+          return (
+            <span
+              key={uso}
+              title={etichetta}
+              aria-label={etichetta}
+              role="img"
+              className={`size-2 rounded-full ${colore}`}
+            />
+          );
+        }
+
+        return (
+          <button
+            key={uso}
+            type="button"
+            disabled={inCorso || disabilitato}
+            aria-pressed={acceso}
+            aria-label={`${NOMI_USO[uso]} di ${combatant.name}`}
+            title={etichetta}
+            onClick={() =>
+              avvia(() => void segnaUsoCombattente(encounterId, combatant.id, uso, !acceso))
+            }
+            className={`grid size-6 place-items-center rounded-full transition-colors duration-150 disabled:opacity-40`}
+          >
+            <span className={`size-2 rounded-full ${colore}`} />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+

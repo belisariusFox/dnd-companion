@@ -4,6 +4,7 @@ import {
   NOT_STARTED,
   activeCombatant,
   advance,
+  clearTurnUse,
   parseCombatants,
   removeCombatant,
   rewind,
@@ -161,5 +162,34 @@ assert.equal(turnStatus(scontro(fila, 2), "g")?.next, true);
 const solo = [conScheda("Bruenna", 14, "b")];
 assert.equal(turnStatus(scontro(solo, 0), "b")?.next, false);
 assert.equal(turnStatus(scontro(solo, 0), "b")?.mine, true);
+
+// --- Economia del turno ----------------------------------------------------
+
+// Entrare in un turno lo riapre pulito, e non tocca gli altri.
+const sporchi: Combatant[] = [
+  { id: "a", name: "A", initiative: 10, kind: "pg", usato: { azione: true, bonus: true } },
+  { id: "b", name: "B", initiative: 5, kind: "png", usato: { reazione: true } },
+];
+assert.deepEqual(clearTurnUse(sporchi, 0)[0].usato, {}, "chi entra riparte da zero");
+assert.deepEqual(clearTurnUse(sporchi, 0)[1].usato, { reazione: true }, "gli altri non si toccano");
+assert.equal(clearTurnUse(sporchi, NOT_STARTED), sporchi, "turno non iniziato: niente da azzerare");
+assert.equal(clearTurnUse(sporchi, 9), sporchi, "indice fuori scala: nessun errore");
+
+// Il parser crede solo a `true`, e solo sulle tre chiavi note: `usato` arriva da
+// un client come tutto il resto di `combatants`.
+const letto = parseCombatants([
+  { id: "x", name: "X", initiative: 3, usato: { azione: true, bonus: "si", volo: true } },
+]);
+assert.deepEqual(letto[0].usato, { azione: true }, "solo true, solo le chiavi note");
+assert.equal(
+  "usato" in parseCombatants([{ id: "y", name: "Y", initiative: 1 }])[0],
+  false,
+  "chi non ha speso niente non porta il campo",
+);
+assert.equal(
+  "usato" in parseCombatants([{ id: "z", name: "Z", initiative: 1, usato: {} }])[0],
+  false,
+  "un oggetto vuoto non è uno stato: non entra",
+);
 
 console.log("✓ scontro ok");

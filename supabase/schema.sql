@@ -506,6 +506,66 @@ end $$;
 revoke all on function public.set_own_initiative(uuid, int) from public;
 grant execute on function public.set_own_initiative(uuid, int) to authenticated;
 
+-- Seconda crepa nello stesso muro, per la stessa ragione della prima: l'azione
+-- bonus la spende il giocatore, e col solo DM a poter scrivere finirebbe lui a
+-- spuntare sei caselle dettate a voce.
+--
+-- **Nessun controllo che sia il tuo turno**, al contrario dell'iniziativa: la
+-- reazione si spende nel turno di un altro, ed è proprio il caso per cui questa
+-- funzione esiste. Un giocatore che si segnasse l'azione fuori turno sbaglia il
+-- suo promemoria, non le regole del tavolo.
+create or replace function public.set_own_turn_use(
+  p_character_id uuid, p_kind text, p_used boolean
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  e public.encounters%rowtype;
+begin
+  -- Elencate qui e non filtrate: `jsonb_set` con una chiave arbitraria
+  -- scriverebbe qualsiasi cosa dentro `usato`.
+  if p_kind not in ('azione', 'bonus', 'reazione') then
+    raise exception 'Uso sconosciuto.' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1 from public.characters
+    where id = p_character_id
+      and campaign_id = public.my_campaign()
+      and (owner_id = auth.uid() or public.is_dm())
+  ) then
+    raise exception 'Non è la tua scheda.' using errcode = '42501';
+  end if;
+
+  -- `security definer` scavalca la RLS: senza questo pescherebbe lo scontro
+  -- attivo di un altro tavolo.
+  select * into e from public.encounters
+   where active and campaign_id = public.my_campaign() limit 1;
+  if not found then
+    raise exception 'Nessun combattimento in corso.' using errcode = 'P0002';
+  end if;
+
+  -- Stesso ordinamento di `set_own_initiative` e di sortByInitiative: senza,
+  -- l'aggregazione rimescolerebbe la fila a ogni spunta.
+  update public.encounters set
+    combatants = coalesce((
+      select jsonb_agg(
+        case when c ->> 'characterId' = p_character_id::text
+             then jsonb_set(c, array['usato', p_kind], to_jsonb(p_used), true)
+             else c end
+        order by (c ->> 'initiative')::int desc, c ->> 'name'
+      )
+      from jsonb_array_elements(e.combatants) as c
+    ), '[]'::jsonb),
+    updated_at = now()
+  where id = e.id;
+end $$;
+
+revoke all on function public.set_own_turn_use(uuid, text, boolean) from public;
+grant execute on function public.set_own_turn_use(uuid, text, boolean) to authenticated;
+
 -- I PNG che il party ha incontrato, visti dai giocatori.
 --
 -- `characters_select` non si tocca: la riga di un PNG resta invisibile a chi non
