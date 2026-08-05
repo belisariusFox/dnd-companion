@@ -141,6 +141,34 @@ export function subclassFeatures(classId: string, subclass: string, level: numbe
 }
 
 /**
+ * Quanti colpi dà l'azione di Attacco.
+ *
+ * Non c'è una tabella scritta a mano: i nomi stanno già nei privilegi di classe,
+ * e in tutto l'SRD sono tre — «Extra Attack» al 5° per Barbaro, Monaco, Paladino
+ * e Ranger (e per il Pugilist, dalla sua tabella), e per il solo Guerriero anche
+ * «Two Extra Attacks» all'11° e «Three Extra Attacks» al 20°.
+ *
+ * Derivare invece di ricopiare tiene il numero giusto se un giorno i dati
+ * cambiano: una tabella accanto ai dati diverge, e nessuno se ne accorge finché
+ * qualcuno non tira due volte invece di tre.
+ *
+ * In multiclasse **non si sommano**: vince la migliore, com'è la regola.
+ */
+export function attacksPerAction(c: Character): number {
+  let migliore = 1;
+
+  for (const cl of c.classes) {
+    for (const f of classFeatures(cl.classId, cl.level)) {
+      if (f.name === "Three Extra Attacks") migliore = Math.max(migliore, 4);
+      else if (f.name === "Two Extra Attacks") migliore = Math.max(migliore, 3);
+      else if (f.name === "Extra Attack") migliore = Math.max(migliore, 2);
+    }
+  }
+
+  return migliore;
+}
+
+/**
  * Tratti di una specie, taglia e velocità.
  *
  * Prima l'SRD, che porta anche il testo. L'Aasimar non è nell'SRD 5.2 e ripiega

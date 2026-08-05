@@ -30,6 +30,7 @@ import { deathOutcome } from "@/game/resources.ts";
 import type { TurnStatus } from "@/game/encounter.ts";
 import { classInfo, groupFeatures, type Character } from "@/game/character.ts";
 import {
+  attacksPerAction,
   backgroundGrants,
   classGroups,
   fromBackground,
@@ -177,6 +178,7 @@ export function CharacterSheet({
           stato={turno}
           characterId={id}
           bonus={initiative(c).value}
+          attacchi={attacksPerAction(c)}
           canEdit={canEdit}
         />
       ) : null}
