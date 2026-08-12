@@ -69,6 +69,8 @@ import { tocFromOutline, type OutlineEntry } from "@/lib/manual-index";
 import { manualUrl } from "@/lib/manuals";
 import { extractOutline } from "@/lib/manual-outline";
 import { BUCKET_MANUALI } from "@/lib/storage";
+import { BUCKET_MAPPE, mappaPath } from "@/lib/mappe";
+import { isStatoQuest } from "@/lib/quest";
 import { LUNGHEZZA_CODICE, normalizzaCodice } from "@/lib/campagna";
 import { currentMember, listMembers } from "@/lib/data";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -1271,6 +1273,223 @@ export async function eliminaManuale(id: string) {
 
   revalidatePath("/manuali");
   redirect("/manuali");
+}
+
+// ---------------------------------------------------------------------------
+// Diario: mappe e quest
+// ---------------------------------------------------------------------------
+
+/**
+ * «Stato» qui è quello dei form, come `StatoManuale`: cosa dire a chi ha appena
+ * premuto un bottone. Lo stato di una quest — aperta, fatta, fallita — è un'altra
+ * cosa e si chiama `StatoQuest`, in src/lib/quest.ts.
+ */
+export type StatoDiario = { errore?: string; id?: string; salvato?: boolean };
+
+/**
+ * Aggiunge una mappa. Come per i manuali e i ritratti, il file va nel bucket
+ * direttamente dal browser e qui arriva solo il percorso: una server action
+ * accetta 1 MB di corpo, un'immagine ne pesa di più.
+ *
+ * Il percorso si valida qui e non ci si fida della forma che ha: finirà
+ * nell'attributo `src` di un <img> davanti a tutto il tavolo. È lo stesso
+ * controllo di `salvaRitratto`, per la stessa ragione.
+ */
+export async function aggiungiMappa(
+  _prev: StatoDiario,
+  formData: FormData,
+): Promise<StatoDiario> {
+  const title = text(formData, "titolo").slice(0, 80);
+  const percorso = mappaPath(text(formData, "percorso"));
+
+  if (!title) return { errore: "Serve un titolo." };
+  if (!percorso) return { errore: "Il file della mappa non è arrivato: riprova." };
+
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data, error } = await supabase
+    .from("maps")
+    .insert({
+      title,
+      storage_path: percorso,
+      // Le misure arrivano dal browser, che l'immagine ce l'ha in mano. Servono
+      // solo a riservare lo spazio nella pagina: un valore assurdo fa un
+      // riquadro storto per un istante, non un danno, quindi si limita e basta.
+      width: clamp(num(formData, "larghezza", 0), 0, 20000),
+      height: clamp(num(formData, "altezza", 0), 0, 20000),
+      added_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (error) return { errore: soloIlDm(error, "aggiungere le mappe") };
+
+  revalidatePath("/diario");
+  return { id: data.id };
+}
+
+/** Il titolo, che è l'unica cosa che si corregge di una mappa già appesa. */
+export async function rinominaMappa(
+  id: string,
+  _prev: StatoDiario,
+  formData: FormData,
+): Promise<StatoDiario> {
+  const title = text(formData, "titolo").slice(0, 80);
+  if (!title) return { errore: "Serve un titolo." };
+
+  const supabase = await supabaseServer();
+  // `select` per accorgersi del rifiuto della RLS: un update bloccato tocca zero
+  // righe **senza** dare errore, e diremmo «salvato» senza aver salvato.
+  const { data, error } = await supabase.from("maps").update({ title }).eq("id", id).select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare le mappe") };
+  if (!data?.length) return { errore: "Solo il DM può modificare le mappe." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/**
+ * Appende o toglie dal diario.
+ *
+ * Non è un segreto e l'interfaccia lo scrive dov'è il bottone: il file sta in un
+ * bucket pubblico, quindi chi ha già l'indirizzo continua ad aprirlo. Serve a
+ * tenere in vista la mappa di stasera, non a nascondere quella del covo.
+ */
+export async function mostraMappa(id: string, visible: boolean): Promise<StatoDiario> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.from("maps").update({ visible }).eq("id", id).select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare le mappe") };
+  if (!data?.length) return { errore: "Solo il DM può modificare le mappe." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/** Via il file e poi la riga, nell'ordine che la politica `mappe_remove` esige. */
+export async function eliminaMappa(id: string): Promise<StatoDiario> {
+  const supabase = await supabaseServer();
+  const { data: mappa } = await supabase
+    .from("maps")
+    .select("storage_path")
+    .eq("id", id)
+    .maybeSingle();
+
+  // Prima il file, e non dopo: `mappe_remove` cerca la riga in `maps` che punta
+  // a questo percorso, quindi con la riga già cancellata la politica non
+  // troverebbe niente e l'immagine resterebbe nel bucket per sempre. È lo stesso
+  // vincolo di `eliminaManuale`, ed è scritto anche in supabase/schema.sql.
+  if (mappa?.storage_path) {
+    const { error: erroreFile } = await supabase.storage
+      .from(BUCKET_MAPPE)
+      .remove([mappa.storage_path]);
+    if (erroreFile) return { errore: `Rimozione del file fallita: ${erroreFile.message}` };
+  }
+
+  const { data, error } = await supabase.from("maps").delete().eq("id", id).select("id");
+  if (error) return { errore: soloIlDm(error, "rimuovere le mappe") };
+  if (!data?.length) return { errore: "Solo il DM può rimuovere le mappe." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/**
+ * Una quest nuova. Nasce aperta — è il default della colonna, non una scelta da
+ * fare al momento di scriverla: nessuno apre un incarico già fallito.
+ */
+export async function creaQuest(_prev: StatoDiario, formData: FormData): Promise<StatoDiario> {
+  const title = text(formData, "titolo").slice(0, 120);
+  if (!title) return { errore: "Serve un titolo." };
+
+  const supabase = await supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const { data, error } = await supabase
+    .from("quests")
+    .insert({ title, body: text(formData, "testo").slice(0, 4000), created_by: user.id })
+    .select("id")
+    .single();
+
+  if (error) return { errore: soloIlDm(error, "scrivere le quest") };
+
+  revalidatePath("/diario");
+  return { id: data.id };
+}
+
+/**
+ * Titolo e testo. Lo stato **non passa da qui**: è il gesto frequente al tavolo
+ * e ha la sua azione da un tap, `impostaStatoQuest`. Due strade verso la stessa
+ * colonna sarebbero due posti da tenere d'accordo per niente.
+ */
+export async function salvaQuest(
+  id: string,
+  _prev: StatoDiario,
+  formData: FormData,
+): Promise<StatoDiario> {
+  const title = text(formData, "titolo").slice(0, 120);
+  if (!title) return { errore: "Serve un titolo." };
+
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("quests")
+    .update({ title, body: text(formData, "testo").slice(0, 4000) })
+    .eq("id", id)
+    .select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare le quest") };
+  if (!data?.length) return { errore: "Solo il DM può modificare le quest." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/**
+ * Aperta, fatta, fallita: un tap dalla riga del diario.
+ *
+ * Lo stato si controlla qui contro la lista, invece di passarlo al database
+ * così com'è: il `check` sulla colonna lo rifiuterebbe comunque, ma con un
+ * messaggio di Postgres in inglese in faccia al DM a metà sessione.
+ */
+export async function impostaStatoQuest(id: string, stato: string): Promise<StatoDiario> {
+  if (!isStatoQuest(stato)) return { errore: "Stato sconosciuto." };
+
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("quests")
+    .update({ status: stato })
+    .eq("id", id)
+    .select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare le quest") };
+  if (!data?.length) return { errore: "Solo il DM può modificare le quest." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/**
+ * Cancella una quest. Non è il modo di chiuderne una: una fallita resta nel
+ * diario, ed è metà del resoconto di fine campagna. Questo serve a chi si è
+ * sbagliato a scriverla, e la conferma la chiede l'interfaccia.
+ */
+export async function eliminaQuest(id: string): Promise<StatoDiario> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.from("quests").delete().eq("id", id).select("id");
+
+  if (error) return { errore: soloIlDm(error, "rimuovere le quest") };
+  if (!data?.length) return { errore: "Solo il DM può rimuovere le quest." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
 }
 
 export type StatoCampagna = { errore?: string };

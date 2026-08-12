@@ -17,9 +17,13 @@ src/lib/           accesso ai dati e client Supabase
   manual-index.ts  indice dei manuali: parsing delle righe e ricerca
   manuals.ts       lettura dei manuali e URL firmati dei PDF
   storage.ts       nome e limiti del bucket dei PDF
+  diario.ts        lettura delle mappe e delle quest
+  mappe.ts         bucket delle mappe: percorsi, limiti, riduzione
+  quest.ts         stati di una quest, ordine e riepilogo del diario
 src/components/    primitive visive, scheda e lettore dei manuali
 src/app/           pagine e server action
   manuali/         scaffale dei PDF e lettore con indice
+  diario/          mappe appese e quest del tavolo
 src/proxy.ts       sessione e redirect al login (in Next 16 il middleware si chiama proxy)
 supabase/schema.sql  tabelle, RLS, realtime
 PRODUCT.md         per chi è, cosa non deve sembrare
@@ -110,11 +114,40 @@ pnpm dev
 - **Come si apre.** Il PDF sta in un iframe e il salto usa il frammento `#page=`, l'unico modo standard di aprire un PDF a una pagina precisa. Niente libreria di rendering: un manuale pesa decine di MB e il lettore di sistema sa già fare zoom, ricerca e stampa. Ogni voce ha anche il numero come link, che apre la pagina in una scheda nuova — su iPhone e iPad è l'unica strada, perché il PDF incorporato lì ignora il frammento.
 - **Link diretto.** `/manuali/<id>?p=248` apre già alla pagina 248 del PDF: comodo da incollare in chat.
 
+## Diario: mappe e quest
+
+`/diario` è la lavagna del tavolo: sopra le mappe, sotto le quest. Una pagina
+sola per due cose perché al tavolo è una domanda sola — dove siamo, e cosa ci
+resta da fare.
+
+- **Mappe.** Le carica il DM, le guardano tutti. Il browser porta il lato lungo
+  a 2560px e converte in webp **prima** di caricare: una mappa ritagliata da un
+  PDF pesa 10 MB e diventa qualche centinaio di KB, che è la differenza fra una
+  pagina che si apre e sei telefoni fermi sulla rete di casa. Toccando
+  l'immagine si apre da sola, e lo zoom con due dita lo fa il telefono — come
+  per i PDF dei manuali, non c'è un visore scritto qui dentro.
+- **Appesa o no.** Il DM può togliere una mappa dal diario e tenerla per sé.
+  **Non è un segreto:** il bucket è pubblico (serve perché il browser possa
+  metterla in cache; il motivo per esteso è in `supabase/schema.sql`), quindi
+  chi ha già l'indirizzo continua ad aprirla. La mappa che il party non deve
+  vedere non si carica.
+- **Quest.** Le scrive il DM: titolo e cosa ne sa il party. Nascono aperte e con
+  un tocco diventano **fatte** o **fallite**. Le aperte stanno in cima, dalla
+  più vecchia — è la lavagna degli incarichi, e quella in cima è quella che pende
+  da più tempo. Le chiuse si aprono a fisarmonica, dall'ultima chiusa, con la
+  data accanto.
+- **Niente appunti privati sulle quest.** La RLS protegge le righe, non le
+  colonne: un campo «solo per il DM» dentro `quests` sarebbe leggibile da
+  chiunque possa leggere la riga. Quello che il DM non racconta resta nelle note
+  di sessione.
+- Il diario è in realtime: il DM segna una quest fatta sul laptop e i telefoni
+  del tavolo lo mostrano senza che nessuno ricarichi.
+
 ## Sicurezza dei dati
 
 La protezione vera è la **RLS** in `supabase/schema.sql`, non il `proxy.ts`: la chiave anon sta nel browser per definizione, quindi ogni tabella nega tutto a chi non è nel gruppo. Il proxy serve solo a non mostrare pagine vuote a chi non ha sessione.
 
-Chi può scrivere una scheda: il proprietario e il DM. Le note di sessione le legge e scrive tutto il gruppo. I manuali li aggiunge e li modifica solo il DM; il bucket dei PDF è privato e vale la stessa regola.
+Chi può scrivere una scheda: il proprietario e il DM. Le note di sessione le legge e scrive tutto il gruppo. I manuali li aggiunge e li modifica solo il DM; il bucket dei PDF è privato e vale la stessa regola. Mappe e quest: le legge il tavolo, le scrive il DM — con l'avvertenza sul bucket pubblico delle mappe, scritta qui sopra e nello schema.
 
 ## Regole del 2024, non del 2014
 
@@ -126,6 +159,6 @@ Alcune differenze già implementate, da non "correggere" a memoria:
 
 ## Stato
 
-Fatto: schema e RLS, accesso via link per email, vista party, scheda in lettura con tutti i calcoli, realtime, stampa in PDF via CSS, manuali in PDF con indice cercabile.
+Fatto: schema e RLS, accesso via link per email, vista party, scheda in lettura con tutti i calcoli, realtime, stampa in PDF via CSS, manuali in PDF con indice cercabile, diario con mappe condivise e quest.
 
 Da fare: modifica della scheda con select dal manuale, tracker iniziativa, riposi dalla UI, roller di dadi, note di sessione, tracker PNG.
