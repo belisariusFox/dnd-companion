@@ -3,7 +3,7 @@ import { AggiungiQuest, ControlliQuest } from "@/components/quest";
 import { Realtime } from "@/components/realtime";
 import { Section } from "@/components/ui";
 import { currentMember } from "@/lib/data";
-import { listMappe, listQuest, type Quest } from "@/lib/diario";
+import { listMappe, listNoteQuest, listQuest, type Quest } from "@/lib/diario";
 import { urlMappa } from "@/lib/mappe";
 import { ETICHETTA_QUEST, raggruppa, riepilogo } from "@/lib/quest";
 
@@ -19,7 +19,14 @@ import { ETICHETTA_QUEST, raggruppa, riepilogo } from "@/lib/quest";
  * **tocca**, e lo tocca il DM.
  */
 export default async function DiarioPage() {
-  const [io, mappe, quest] = await Promise.all([currentMember(), listMappe(), listQuest()]);
+  // `listNoteQuest` per un giocatore torna vuota, e non perché la pagina lo
+  // chieda: la politica `quest_notes_dm` non gli lascia leggere nemmeno una riga.
+  const [io, mappe, quest, retroscena] = await Promise.all([
+    currentMember(),
+    listMappe(),
+    listQuest(),
+    listNoteQuest(),
+  ]);
   const isDm = io?.role === "dm";
   // Le aperte si disegnano aperte, le chiuse dentro un `<details>`: sono due
   // cose diverse, quindi si prendono per nome e non per posizione — `raggruppa`
@@ -135,7 +142,7 @@ export default async function DiarioPage() {
               <ul className="mb-8 flex flex-col">
                 {aperte.map((q) => (
                   <li key={q.id} className="avoid-break border-b border-rule py-3 last:border-b-0">
-                    <VoceQuest q={q} isDm={isDm} />
+                    <VoceQuest q={q} isDm={isDm} retroscena={retroscena[q.id] ?? ""} />
                   </li>
                 ))}
               </ul>
@@ -156,7 +163,12 @@ export default async function DiarioPage() {
                         key={q.id}
                         className="avoid-break border-b border-rule py-3 last:border-b-0"
                       >
-                        <VoceQuest q={q} isDm={isDm} chiusaIl={q.updated_at} />
+                        <VoceQuest
+                          q={q}
+                          isDm={isDm}
+                          retroscena={retroscena[q.id] ?? ""}
+                          chiusaIl={q.status_at}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -185,16 +197,25 @@ export default async function DiarioPage() {
 function VoceQuest({
   q,
   isDm,
+  retroscena,
   chiusaIl,
 }: {
   q: Quest;
   isDm: boolean;
+  /** Il retroscena del DM, vuoto per chiunque altro: lo decide la RLS. */
+  retroscena: string;
   /** Solo per le chiuse: quando è successo. Per un'aperta non vorrebbe dire niente. */
   chiusaIl?: string;
 }) {
   return (
     <>
-      <p className="text-[1.0625rem] font-semibold">{q.title}</p>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-[1.0625rem] font-semibold">
+        {q.title}
+        {/* Solo il DM può vedere una quest non visibile — la RLS non la fa
+            uscire — ma deve *sapere* che il party non la vede, e a parole: una
+            riga più spenta non dice niente a nessuno. */}
+        {!q.visible ? <span className="label-caps text-accent">solo tu la vedi</span> : null}
+      </p>
 
       {chiusaIl ? (
         <p className="label-caps mt-0.5">
@@ -214,7 +235,14 @@ function VoceQuest({
       ) : null}
 
       {isDm ? (
-        <ControlliQuest id={q.id} titolo={q.title} testo={q.body} stato={q.status} />
+        <ControlliQuest
+          id={q.id}
+          titolo={q.title}
+          testo={q.body}
+          stato={q.status}
+          visibile={q.visible}
+          retroscena={retroscena}
+        />
       ) : null}
     </>
   );

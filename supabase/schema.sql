@@ -190,6 +190,51 @@ create table if not exists public.quests (
 
 create index if not exists quests_created_idx on public.quests (created_at desc);
 
+-- Il party la vede o no. Come `maps.visible`, ma con una differenza che conta:
+-- qui nascondere nasconde davvero. Una mappa vive in un bucket pubblico e
+-- l'interruttore ne governa solo la comparsa nel diario; una quest è tutta in
+-- questa riga, e la riga non esce — se ne occupa `quests_select`.
+--
+-- Vera di default, come le mappe: quasi sempre una quest si scrive perché il
+-- party l'ha appena ricevuta. Chi la prepara in anticipo lo dice mentre la
+-- scrive — l'interruttore sta nello stesso modulo — invece di doversi ricordare
+-- di rivelare ogni incarico normale.
+alter table public.quests
+  add column if not exists visible boolean not null default true;
+
+-- Quando lo **stato** è cambiato l'ultima volta, che non è `updated_at`.
+--
+-- Il diario scrive «Fatta il 12 giugno» accanto alle quest chiuse e le ordina
+-- dall'ultima chiusa: con `updated_at` bastava correggere un refuso nel testo,
+-- o nascondere la quest, per spostare quella data e far risalire in cima una
+-- cosa finita tre mesi fa. Due domande diverse — «quand'è stata toccata» e
+-- «quand'è finita» — vogliono due colonne.
+-- Le quest che c'erano prima di questa colonna prendono `now()`, cioè la data in
+-- cui viene eseguito questo file: una quest chiusa a giugno direbbe di essere
+-- stata chiusa oggi. Si rimedia più sotto, nella sezione dei trigger, e lì c'è
+-- scritto perché proprio lì.
+alter table public.quests
+  add column if not exists status_at timestamptz not null default now();
+
+-- Il retroscena della quest: chi c'è dietro davvero, cosa succede se falliscono.
+--
+-- Una tabella a parte e non una colonna in `quests`, ed è tutta la questione:
+-- la RLS lavora per righe, quindi una colonna «privata» in una riga che il
+-- party legge sarebbe una bugia — il dato arriverebbe comunque al telefono dei
+-- giocatori, solo non disegnato. Una **riga** separata invece si protegge per
+-- davvero, e la politica qui sotto la tiene chiusa al solo DM.
+--
+-- `quest_id` è anche la chiave primaria: un appunto per quest, non un elenco.
+-- È il gemello privato di `quests.body`, non un diario dentro il diario.
+--
+-- `on delete cascade`: cancellata la quest sparisce il suo retroscena, invece di
+-- restare un appunto orfano su qualcosa che non esiste più.
+create table if not exists public.quest_notes (
+  quest_id   uuid primary key references public.quests on delete cascade,
+  body       text not null default '',
+  updated_at timestamptz not null default now()
+);
+
 -- Prima nullable e senza default: `set not null` e `set default` arrivano dopo
 -- la migrazione, più sotto. Farlo in un colpo solo non funziona — `my_campaign()`
 -- è `stable`, quindi Postgres valuterebbe il default UNA volta per riempire le
@@ -198,7 +243,7 @@ create index if not exists quests_created_idx on public.quests (created_at desc)
 do $$
 declare t text;
 begin
-  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes', 'maps', 'quests'] loop
+  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes', 'maps', 'quests', 'quest_notes'] loop
     execute format('alter table public.%I add column if not exists campaign_id uuid', t);
   end loop;
 end $$;
@@ -341,7 +386,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes', 'maps', 'quests'] loop
+  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes', 'maps', 'quests', 'quest_notes'] loop
     -- Il default è quello che azzera il diff nelle server action: la campagna la
     -- mette il database, gli `insert` in src/app/actions.ts non la nominano.
     execute format('alter table public.%I alter column campaign_id set default public.my_campaign()', t);
@@ -377,6 +422,7 @@ alter table public.encounters    enable row level security;
 alter table public.png_notes     enable row level security;
 alter table public.maps          enable row level security;
 alter table public.quests        enable row level security;
+alter table public.quest_notes   enable row level security;
 
 -- Nessuna policy di insert, update o delete: una campagna nasce solo da
 -- `crea_campagna()`. Il codice invito lo legge tutto il tavolo, e va bene: chi è
@@ -796,9 +842,12 @@ create policy maps_delete on public.maps
 -- Nessuna eccezione alla `set_own_initiative`: una quest non è una casella che
 -- il giocatore spunta al proprio posto, è il racconto di cosa è successo, e due
 -- persone che lo riscrivono a vicenda è esattamente ciò che non deve succedere.
+-- `visible or public.is_dm()`, come le mappe. Qui però nascondere è nascondere
+-- sul serio: la quest è tutta in questa riga, e la riga non esce — al contrario
+-- di una mappa, il cui file vive in un bucket pubblico.
 drop policy if exists quests_select on public.quests;
 create policy quests_select on public.quests
-  for select using (campaign_id = public.my_campaign());
+  for select using (campaign_id = public.my_campaign() and (visible or public.is_dm()));
 
 drop policy if exists quests_insert on public.quests;
 create policy quests_insert on public.quests
@@ -812,6 +861,21 @@ create policy quests_update on public.quests
 drop policy if exists quests_delete on public.quests;
 create policy quests_delete on public.quests
   for delete using (public.is_dm() and campaign_id = public.my_campaign());
+
+-- Il retroscena delle quest: tutta la tabella è del DM, in lettura e scrittura.
+--
+-- Una politica sola con `for all`, come `encounters_write`, e non quattro: qui
+-- non c'è nessun caso in cui un comando debba comportarsi diversamente da un
+-- altro — se non sei il DM di questo tavolo, questa tabella non esiste. Meno
+-- righe da tenere d'accordo, e la regola si legge tutta in una volta.
+--
+-- È questa politica a rendere vera la frase scritta nell'interfaccia. Un campo
+-- «privato» dentro `quests` non avrebbe potuto averla: la riga di una quest la
+-- legge tutto il tavolo.
+drop policy if exists quest_notes_dm on public.quest_notes;
+create policy quest_notes_dm on public.quest_notes
+  for all using (public.is_dm() and campaign_id = public.my_campaign())
+  with check (public.is_dm() and campaign_id = public.my_campaign());
 
 -- ---------------------------------------------------------------------------
 -- Storage: bucket privato per i PDF
@@ -976,11 +1040,52 @@ create trigger characters_touch
   before update on public.characters
   for each row execute function public.touch_updated_at();
 
--- `updated_at` su una quest non è contabilità: è la data che il diario mostra
--- accanto a quelle chiuse, cioè **quando è finita**, non quando è cominciata.
+-- Le quest hanno il loro trigger e non `touch_updated_at`, perché devono tenere
+-- due date: `updated_at` a ogni modifica, `status_at` **solo** quando cambia lo
+-- stato. È quest'ultima che il diario mostra («Fatta il 12 giugno») e per cui
+-- ordina le chiuse — con una sola colonna, correggere un refuso avrebbe
+-- rinfrescato la data di una quest finita mesi prima.
+create or replace function public.touch_quest()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  -- `is distinct from` e non `<>`: regge anche i null, e qui non passa mai il
+  -- caso in cui un update tocca il testo lasciando lo stato dov'era.
+  new.status_at = case
+                    when new.status is distinct from old.status then now()
+                    else old.status_at
+                  end;
+  return new;
+end;
+$$;
+
 drop trigger if exists quests_touch on public.quests;
+
+-- Le quest che esistevano prima della colonna `status_at` hanno preso `now()`,
+-- cioè la data di questa esecuzione: direbbero di essere state chiuse oggi.
+-- `updated_at` è la miglior data che abbiamo per loro, e va riportata.
+--
+-- **Questa riga sta esattamente qui, fra il `drop` e il `create`, e non lassù
+-- accanto alla colonna**: il trigger — quello vecchio come quello nuovo —
+-- riscrive `updated_at` a ogni update, e quello nuovo rimetterebbe pure
+-- `status_at` al valore di prima. Fatta qui, non c'è nessun trigger di mezzo:
+-- la scrittura passa così com'è.
+--
+-- La condizione è anche la guardia che rende la riga rieseguibile. Dopo il
+-- trigger `status_at` non può più superare `updated_at`, perché ogni update
+-- scrive `updated_at = now()` e per `status_at` o lo stesso istante o un valore
+-- più vecchio: `>` è vero solo per le righe migrate, e solo la prima volta.
+update public.quests set status_at = updated_at where status_at > updated_at;
+
 create trigger quests_touch
   before update on public.quests
+  for each row execute function public.touch_quest();
+
+drop trigger if exists quest_notes_touch on public.quest_notes;
+create trigger quest_notes_touch
+  before update on public.quest_notes
   for each row execute function public.touch_updated_at();
 
 -- Chi viene invitato dalla dashboard entra nel gruppo come giocatore.
