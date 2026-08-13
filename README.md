@@ -136,10 +136,22 @@ resta da fare.
   più vecchia — è la lavagna degli incarichi, e quella in cima è quella che pende
   da più tempo. Le chiuse si aprono a fisarmonica, dall'ultima chiusa, con la
   data accanto.
-- **Niente appunti privati sulle quest.** La RLS protegge le righe, non le
-  colonne: un campo «solo per il DM» dentro `quests` sarebbe leggibile da
-  chiunque possa leggere la riga. Quello che il DM non racconta resta nelle note
-  di sessione.
+- **Quest che il party non vede.** Un interruttore accanto allo stato, e ce n'è
+  uno uguale nel modulo mentre la scrivi: si prepara l'incarico di due sessioni
+  avanti e lo si mostra quando è il momento. Qui nascondere **nasconde davvero**,
+  al contrario delle mappe: la quest è tutta in una riga, e la riga non esce dal
+  database.
+- **Il retroscena, che resta del DM.** Sotto ogni quest, un secondo testo che
+  vede solo lui: chi c'è dietro, cosa succede se falliscono. Vive in
+  `quest_notes`, **una tabella a parte e non una colonna** di `quests`: la RLS
+  protegge le righe, non le colonne, quindi un campo «privato» dentro una riga
+  che il party legge sarebbe arrivato comunque sui telefoni dei giocatori, solo
+  non disegnato. Sta chiuso in un pannello, perché il portatile del DM ogni
+  tanto se lo guarda qualcuno da sopra la spalla.
+- **Due date, non una.** `updated_at` cambia a ogni modifica; `status_at` solo
+  quando cambia lo stato. È la seconda che il diario mostra («Fatta il 12
+  giugno») e con cui ordina le chiuse: con una sola colonna, correggere un
+  refuso avrebbe rimesso in cima una quest finita a giugno.
 - Il diario è in realtime: il DM segna una quest fatta sul laptop e i telefoni
   del tavolo lo mostrano senza che nessuno ricarichi.
 
@@ -147,7 +159,7 @@ resta da fare.
 
 La protezione vera è la **RLS** in `supabase/schema.sql`, non il `proxy.ts`: la chiave anon sta nel browser per definizione, quindi ogni tabella nega tutto a chi non è nel gruppo. Il proxy serve solo a non mostrare pagine vuote a chi non ha sessione.
 
-Chi può scrivere una scheda: il proprietario e il DM. Le note di sessione le legge e scrive tutto il gruppo. I manuali li aggiunge e li modifica solo il DM; il bucket dei PDF è privato e vale la stessa regola. Mappe e quest: le legge il tavolo, le scrive il DM — con l'avvertenza sul bucket pubblico delle mappe, scritta qui sopra e nello schema.
+Chi può scrivere una scheda: il proprietario e il DM. Le note di sessione le legge e scrive tutto il gruppo. I manuali li aggiunge e li modifica solo il DM; il bucket dei PDF è privato e vale la stessa regola. Mappe e quest: le legge il tavolo, le scrive il DM — con l'avvertenza sul bucket pubblico delle mappe, scritta qui sopra e nello schema. Il retroscena delle quest sta in `quest_notes`, chiusa al solo DM da una politica sola: è una tabella separata proprio perché la RLS protegge le righe e non le colonne.
 
 ## Regole del 2024, non del 2014
 

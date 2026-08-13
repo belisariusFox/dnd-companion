@@ -29,8 +29,11 @@ export type Quest = {
   title: string;
   body: string;
   status: StatoQuest;
+  /** Falso = la vede solo il DM. Qui nascondere nasconde: la riga non esce. */
+  visible: boolean;
   created_at: string;
-  updated_at: string;
+  /** Quando è stata chiusa (o riaperta), non quando è stata toccata: vedi lib/quest.ts. */
+  status_at: string;
 };
 
 const COLONNE_MAPPA = "id, title, storage_path, width, height, visible, created_at";
@@ -71,7 +74,7 @@ export const listQuest = cache(async (): Promise<Quest[]> => {
   const supabase = await supabaseServer();
   const { data, error } = await supabase
     .from("quests")
-    .select("id, title, body, status, created_at, updated_at")
+    .select("id, title, body, status, visible, created_at, status_at")
     .order("created_at", { ascending: false });
 
   if (error) throw new Error(`Lettura quest fallita: ${error.message}`);
@@ -80,4 +83,22 @@ export const listQuest = cache(async (): Promise<Quest[]> => {
     ...riga,
     status: isStatoQuest(riga.status) ? riga.status : "aperta",
   }));
+});
+
+/**
+ * Il retroscena delle quest: `quest_id` → testo.
+ *
+ * Per un giocatore torna **vuota**, e non perché questa funzione lo controlli:
+ * `quest_notes_dm` non gli lascia leggere nemmeno una riga. È la stessa forma di
+ * `listNotePng` — il filtro sta nel database, qui c'è solo il viaggio.
+ *
+ * Una mappa e non una lista perché la pagina la interroga per quest: sono
+ * poche righe, e associarle nel componente costerebbe un ciclo per ognuna.
+ */
+export const listNoteQuest = cache(async (): Promise<Record<string, string>> => {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.from("quest_notes").select("quest_id, body");
+
+  if (error) throw new Error(`Lettura retroscena fallita: ${error.message}`);
+  return Object.fromEntries((data ?? []).map((r) => [r.quest_id, r.body]));
 });

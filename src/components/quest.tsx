@@ -5,6 +5,8 @@ import {
   creaQuest,
   eliminaQuest,
   impostaStatoQuest,
+  mostraQuest,
+  salvaNotaQuest,
   salvaQuest,
   type StatoDiario,
 } from "@/app/actions";
@@ -21,6 +23,10 @@ const bottoneChiaro =
 export function AggiungiQuest() {
   const [titolo, setTitolo] = useState("");
   const [testo, setTesto] = useState("");
+  // Visibile di partenza: quasi sempre una quest si scrive perché il party
+  // l'ha appena ricevuta. L'interruttore sta qui, nello stesso modulo, così chi
+  // scrive in anticipo lo dice mentre scrive invece di doversene ricordare dopo.
+  const [visibile, setVisibile] = useState(true);
   const [errore, setErrore] = useState<string | null>(null);
   const [inCorso, avvia] = useTransition();
 
@@ -33,12 +39,14 @@ export function AggiungiQuest() {
       const dati = new FormData();
       dati.set("titolo", titolo.trim());
       dati.set("testo", testo.trim());
+      dati.set("visibile", visibile ? "si" : "no");
 
       const esito = await creaQuest({}, dati);
       if (esito.errore) return setErrore(esito.errore);
 
       setTitolo("");
       setTesto("");
+      setVisibile(true);
     });
   }
 
@@ -64,11 +72,28 @@ export function AggiungiQuest() {
           className="w-full rounded-md border-0 border-b-2 border-rule-strong bg-paper-sunken px-3 py-2 font-prose text-[1rem] leading-relaxed transition-colors duration-150 focus:border-accent focus:outline-none"
         />
         <span className="max-w-[60ch] text-[0.8125rem] text-ink-muted">
-          Lo leggono tutti, e non c&apos;è un campo per gli appunti tuoi: in questa tabella la
-          RLS protegge le righe, non le colonne, quindi un campo «solo per me» qui sarebbe una
-          bugia. Quelli restano tuoi nelle note di sessione.
+          Questo lo legge il party. Il retroscena — chi c&apos;è dietro davvero, cosa succede se
+          falliscono — si scrive dopo, sulla quest, e resta tuo.
         </span>
       </label>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setVisibile((v) => !v)}
+          aria-pressed={visibile}
+          className={`label-caps min-h-11 rounded-md border px-2.5 transition-colors duration-150 ${
+            visibile ? "border-accent text-accent" : "border-rule text-ink-faint"
+          }`}
+        >
+          {visibile ? "● la vede il party" : "○ solo tu"}
+        </button>
+        <span className="max-w-[46ch] text-[0.8125rem] text-ink-muted">
+          {visibile
+            ? "Comparirà nel diario di tutti appena la scrivi."
+            : "Resta solo tua: la riga non arriva nemmeno al telefono dei giocatori. La mostri quando vuoi."}
+        </span>
+      </div>
 
       <button
         type="submit"
@@ -100,14 +125,23 @@ export function ControlliQuest({
   titolo,
   testo,
   stato,
+  visibile,
+  retroscena,
 }: {
   id: string;
   titolo: string;
   testo: string;
   stato: StatoQuest;
+  visibile: boolean;
+  /** Il retroscena già scritto, se c'è. Arriva solo al DM: lo garantisce la RLS. */
+  retroscena: string;
 }) {
   const [esitoForm, azione, salvando] = useActionState<StatoDiario, FormData>(
     salvaQuest.bind(null, id),
+    {},
+  );
+  const [esitoNota, azioneNota, salvandoNota] = useActionState<StatoDiario, FormData>(
+    salvaNotaQuest.bind(null, id),
     {},
   );
   const [inCorso, avvia] = useTransition();
@@ -144,7 +178,68 @@ export function ControlliQuest({
             </button>
           );
         })}
+
+        {/* Accanto allo stato e non in fondo: «a che punto è» e «la vedono»
+            sono le due cose che si guardano insieme. */}
+        <button
+          type="button"
+          disabled={inCorso}
+          aria-pressed={visibile}
+          onClick={() => esegui(() => mostraQuest(id, !visibile))}
+          className={`label-caps min-h-11 rounded-md border px-2.5 transition-colors duration-150 disabled:opacity-50 ${
+            visibile ? "border-accent text-accent" : "border-rule text-ink-faint"
+          }`}
+        >
+          {visibile ? "● la vede il party" : "○ solo tu"}
+        </button>
       </div>
+
+      {/* Il retroscena sta chiuso: è roba tua, e il portatile del DM ogni tanto
+          lo guarda qualcuno da sopra la spalla. Il riassunto dice se c'è
+          qualcosa scritto, così non serve aprirlo per saperlo. */}
+      <details className="group">
+        <summary className="label-caps inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 transition-colors duration-150 hover:text-accent [&::-webkit-details-marker]:hidden">
+          Retroscena · solo tu{retroscena ? " · scritto" : ""}
+          <span aria-hidden className="group-open:hidden">
+            +
+          </span>
+          <span aria-hidden className="hidden group-open:inline">
+            −
+          </span>
+        </summary>
+
+        <form action={azioneNota} className="mt-1 flex flex-col gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="sr-only">Retroscena di {titolo}</span>
+            <textarea
+              name="retroscena"
+              defaultValue={retroscena}
+              rows={4}
+              placeholder="Chi c'è dietro davvero, cosa succede se falliscono, il colpo di scena."
+              className="w-full rounded-md border-0 border-b-2 border-rule-strong bg-paper-sunken px-3 py-2 font-prose text-[1rem] leading-relaxed transition-colors duration-150 focus:border-accent focus:outline-none"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={salvandoNota} className={bottoneChiaro}>
+              {salvandoNota ? "Salvo…" : "Salva il retroscena"}
+            </button>
+            {esitoNota.salvato ? (
+              <span aria-live="polite" className="label-caps">
+                salvato
+              </span>
+            ) : null}
+            {esitoNota.errore ? (
+              <span role="alert" className="text-[0.875rem] text-danger">
+                {esitoNota.errore}
+              </span>
+            ) : null}
+            <span className="max-w-[46ch] text-[0.8125rem] text-ink-muted">
+              Vive in una tabella tutta tua, non in un campo nascosto della quest: la riga non
+              esce dal database verso i giocatori. Svuotalo e sparisce.
+            </span>
+          </div>
+        </form>
+      </details>
 
       <div className="flex flex-wrap items-start gap-2">
         <details className="group min-w-0 flex-1">

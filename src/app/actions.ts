@@ -1415,7 +1415,15 @@ export async function creaQuest(_prev: StatoDiario, formData: FormData): Promise
 
   const { data, error } = await supabase
     .from("quests")
-    .insert({ title, body: text(formData, "testo").slice(0, 4000), created_by: user.id })
+    .insert({
+      title,
+      body: text(formData, "testo").slice(0, 4000),
+      // Visibile a meno che il modulo non dica di no. Il verso conta: un campo
+      // assente non deve nascondere una quest, o l'unico modo di sbagliare
+      // sarebbe quello che il party non vede.
+      visible: formData.get("visibile") !== "no",
+      created_by: user.id,
+    })
     .select("id")
     .single();
 
@@ -1477,9 +1485,75 @@ export async function impostaStatoQuest(id: string, stato: string): Promise<Stat
 }
 
 /**
+ * Mostra la quest al party, o la tiene per sé.
+ *
+ * Al contrario di `mostraMappa`, qui nascondere nasconde davvero: la quest vive
+ * tutta in una riga, e `quests_select` non la fa uscire. Serve a scrivere in
+ * anticipo l'incarico che il party riceverà fra due sessioni.
+ */
+export async function mostraQuest(id: string, visible: boolean): Promise<StatoDiario> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase
+    .from("quests")
+    .update({ visible })
+    .eq("id", id)
+    .select("id");
+
+  if (error) return { errore: soloIlDm(error, "modificare le quest") };
+  if (!data?.length) return { errore: "Solo il DM può modificare le quest." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/**
+ * Il retroscena di una quest: lo scrive e lo legge il solo DM.
+ *
+ * Vive in `quest_notes`, una tabella a parte, e non in una colonna di `quests`:
+ * la RLS protegge le righe, quindi una colonna «privata» dentro una riga che il
+ * party legge sarebbe finita comunque sul telefono dei giocatori. Chi può
+ * leggerla e scriverla lo decide `quest_notes_dm`, non questa funzione.
+ *
+ * `upsert` e non insert: un appunto per quest, e la prima scrittura non è un
+ * caso diverso dalle altre. Svuotare il campo cancella la riga, invece di
+ * lasciare in giro un retroscena vuoto.
+ */
+export async function salvaNotaQuest(
+  questId: string,
+  _prev: StatoDiario,
+  formData: FormData,
+): Promise<StatoDiario> {
+  const testo = text(formData, "retroscena").slice(0, 4000);
+  const supabase = await supabaseServer();
+
+  if (!testo) {
+    const { error } = await supabase.from("quest_notes").delete().eq("quest_id", questId);
+    if (error) return { errore: soloIlDm(error, "scrivere il retroscena") };
+    revalidatePath("/diario");
+    return { salvato: true };
+  }
+
+  // `select` come sugli update: una scrittura rifiutata dalla RLS non dà errore,
+  // e diremmo «salvato» a chi non ha salvato niente.
+  const { data, error } = await supabase
+    .from("quest_notes")
+    .upsert({ quest_id: questId, body: testo }, { onConflict: "quest_id" })
+    .select("quest_id");
+
+  if (error) return { errore: soloIlDm(error, "scrivere il retroscena") };
+  if (!data?.length) return { errore: "Solo il DM può scrivere il retroscena." };
+
+  revalidatePath("/diario");
+  return { salvato: true };
+}
+
+/**
  * Cancella una quest. Non è il modo di chiuderne una: una fallita resta nel
  * diario, ed è metà del resoconto di fine campagna. Questo serve a chi si è
  * sbagliato a scriverla, e la conferma la chiede l'interfaccia.
+ *
+ * Il retroscena se ne va con lei: `quest_notes.quest_id` è una chiave esterna
+ * con `on delete cascade`, quindi non resta un appunto orfano.
  */
 export async function eliminaQuest(id: string): Promise<StatoDiario> {
   const supabase = await supabaseServer();

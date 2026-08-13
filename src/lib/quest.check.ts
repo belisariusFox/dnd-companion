@@ -17,10 +17,10 @@ for (const s of ["", "APERTA", "completata", "chiusa", 1, null, undefined, {}]) 
 
 // --- Riepilogo --------------------------------------------------------------
 
-const q = (status: "aperta" | "fatta" | "fallita", created: string, updated = created) => ({
+const q = (status: "aperta" | "fatta" | "fallita", created: string, chiusa = created) => ({
   status,
   created_at: created,
-  updated_at: updated,
+  status_at: chiusa,
 });
 
 assert.equal(riepilogo([]), "Nessuna quest");
@@ -70,7 +70,16 @@ assert.deepEqual(
 assert.deepEqual(
   gruppi[1].voci,
   [chiusaDiRecente, chiusaDaTempo],
-  "le chiuse dall'ultima chiusa, cioè per updated_at e non per created_at",
+  "le chiuse dall'ultima chiusa, cioè per status_at e non per created_at",
+);
+
+// La ragione per cui `status_at` esiste separato da `updated_at`: correggere un
+// refuso in una quest chiusa mesi fa non deve rimetterla in cima.
+const ritoccataOggi = { ...chiusaDaTempo, updated_at: "2026-08-13T10:00:00+00:00" };
+assert.deepEqual(
+  raggruppa([ritoccataOggi, chiusaDiRecente])[1].voci,
+  [chiusaDiRecente, ritoccataOggi],
+  "una modifica al testo non fa risalire una quest chiusa da tempo",
 );
 
 assert.deepEqual(gruppi[2].voci, [], "nessuna fallita: gruppo vuoto, non assente");

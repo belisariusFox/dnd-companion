@@ -37,7 +37,12 @@ export const isStatoQuest = (v: unknown): v is StatoQuest =>
 export type QuestOrdinabile = {
   status: StatoQuest;
   created_at: string;
-  updated_at: string;
+  /**
+   * Quando lo stato è cambiato l'ultima volta — **non** `updated_at`. Correggere
+   * un refuso o nascondere una quest non deve farla risalire in cima alle
+   * chiuse: sono due domande diverse, e nel database sono due colonne.
+   */
+  status_at: string;
 };
 
 /** Una data ISO illeggibile non deve far cadere l'ordinamento: vale zero e finisce in fondo. */
@@ -76,8 +81,8 @@ export function riepilogo(quest: { status: StatoQuest }[]): string {
  * più tempo: il diario si legge come una lavagna degli incarichi, non come un
  * elenco di novità. **Le chiuse dall'ultima chiusa**, perché quelle si guardano
  * per ricordare cosa è appena successo, e la più recente è l'unica che serve
- * subito — è anche il motivo per cui `quests` ha un `updated_at` con il suo
- * trigger.
+ * subito — è anche il motivo per cui `quests` ha uno `status_at` con il suo
+ * trigger, separato da `updated_at`.
  *
  * Torna sempre tutti e tre i gruppi, anche vuoti: decidere se un gruppo vuoto si
  * disegna o no spetta alla pagina, non a questa funzione.
@@ -92,7 +97,7 @@ export function raggruppa<T extends QuestOrdinabile>(
       .sort((a, b) =>
         stato === "aperta"
           ? quando(a.created_at) - quando(b.created_at)
-          : quando(b.updated_at) - quando(a.updated_at),
+          : quando(b.status_at) - quando(a.status_at),
       ),
   }));
 }
