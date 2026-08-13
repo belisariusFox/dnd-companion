@@ -145,6 +145,51 @@ create table if not exists public.png_notes (
 
 create index if not exists png_notes_png_idx on public.png_notes (png_id, created_at desc);
 
+-- Mappe condivise: il DM le carica, il tavolo le guarda. Il file sta nel bucket
+-- `mappe`; qui restano titolo, misure e se il party la vede.
+create table if not exists public.maps (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null default 'Mappa',
+  storage_path text not null,
+  -- Le misure del file caricato. Servono a riservare lo spazio nella pagina
+  -- prima che l'immagine arrivi: senza, il diario salta mentre le mappe entrano
+  -- una a una, e su un telefono si perde il punto in cui si stava leggendo.
+  width        int not null default 0,
+  height       int not null default 0,
+  -- Vera di default: una mappa si carica per mostrarla. Nasconderla serve a
+  -- togliere di mezzo quelle vecchie, **non** a tenere un segreto: il bucket è
+  -- pubblico, e il perché sta scritto là sotto.
+  visible      boolean not null default true,
+  added_by     uuid references auth.users on delete set null,
+  created_at   timestamptz not null default now()
+);
+
+create index if not exists maps_created_idx on public.maps (created_at desc);
+
+-- Le quest, come le vede il tavolo: le scrive il DM, le legge tutto il gruppo.
+--
+-- Nessun campo «appunto del DM» qui dentro: la RLS lavora per righe, non per
+-- colonne, quindi un campo privato in questa tabella sarebbe leggibile da
+-- chiunque possa leggere la riga — la stessa ragione per cui i PNG hanno avuto
+-- bisogno di `png_rivelati()`. Quello che il DM non racconta resta nelle note di
+-- sessione, che sono già un posto.
+create table if not exists public.quests (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null default 'Quest',
+  -- Cosa sa il party. Testo lungo, letto e non consultato: nel diario esce in
+  -- Literata come le note, non in cifre tabulari.
+  body       text not null default '',
+  -- Tre stati e non un booleano «fatta»: una quest fallita è un esito del gioco,
+  -- e a fine campagna la differenza fra ciò che è andato storto e ciò che è
+  -- ancora aperto è metà del resoconto.
+  status     text not null default 'aperta' check (status in ('aperta', 'fatta', 'fallita')),
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists quests_created_idx on public.quests (created_at desc);
+
 -- Prima nullable e senza default: `set not null` e `set default` arrivano dopo
 -- la migrazione, più sotto. Farlo in un colpo solo non funziona — `my_campaign()`
 -- è `stable`, quindi Postgres valuterebbe il default UNA volta per riempire le
@@ -153,7 +198,7 @@ create index if not exists png_notes_png_idx on public.png_notes (png_id, create
 do $$
 declare t text;
 begin
-  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
+  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes', 'maps', 'quests'] loop
     execute format('alter table public.%I add column if not exists campaign_id uuid', t);
   end loop;
 end $$;
@@ -283,6 +328,9 @@ begin
          or exists (select 1 from public.encounters    x where x.created_by = m.user_id)
        );
 
+    -- `maps` e `quests` non sono in questa lista, e non è una dimenticanza:
+    -- sono nate dopo le campagne, quindi una loro riga senza campagna non può
+    -- esistere. Le liste qui dentro descrivono il tavolo che c'era **prima**.
     foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
       execute format('update public.%I set campaign_id = %L where campaign_id is null', t, v_id);
     end loop;
@@ -293,9 +341,9 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes'] loop
+  foreach t in array array['characters', 'encounters', 'manuals', 'session_notes', 'png_notes', 'maps', 'quests'] loop
     -- Il default è quello che azzera il diff nelle server action: la campagna la
-    -- mette il database, i cinque `insert` in src/app/actions.ts non la nominano.
+    -- mette il database, gli `insert` in src/app/actions.ts non la nominano.
     execute format('alter table public.%I alter column campaign_id set default public.my_campaign()', t);
     execute format('alter table public.%I alter column campaign_id set not null', t);
 
@@ -327,6 +375,8 @@ alter table public.session_notes enable row level security;
 alter table public.manuals       enable row level security;
 alter table public.encounters    enable row level security;
 alter table public.png_notes     enable row level security;
+alter table public.maps          enable row level security;
+alter table public.quests        enable row level security;
 
 -- Nessuna policy di insert, update o delete: una campagna nasce solo da
 -- `crea_campagna()`. Il codice invito lo legge tutto il tavolo, e va bene: chi è
@@ -714,6 +764,55 @@ drop policy if exists manuals_delete on public.manuals;
 create policy manuals_delete on public.manuals
   for delete using (public.is_dm() and campaign_id = public.my_campaign());
 
+-- mappe: le guarda il tavolo, le appende il DM.
+--
+-- `visible or public.is_dm()` è la stessa forma di `revealed` sui PNG: il DM
+-- prepara la mappa della sessione prossima senza metterla al muro. Con una
+-- differenza che va detta e non lasciata intuire — la riga di un PNG nasconde
+-- davvero i suoi numeri, questa nasconde solo la voce nel diario, perché il file
+-- vive in un bucket pubblico. Il commento sul bucket lo ripete dove si carica.
+drop policy if exists maps_select on public.maps;
+create policy maps_select on public.maps
+  for select using (campaign_id = public.my_campaign() and (visible or public.is_dm()));
+
+drop policy if exists maps_insert on public.maps;
+create policy maps_insert on public.maps
+  for insert with check (public.is_dm() and campaign_id = public.my_campaign());
+
+-- Il `with check`, qui come sui manuali, impedisce di spostare una mappa nella
+-- campagna di un altro tavolo.
+drop policy if exists maps_update on public.maps;
+create policy maps_update on public.maps
+  for update using (public.is_dm() and campaign_id = public.my_campaign())
+  with check (public.is_dm() and campaign_id = public.my_campaign());
+
+drop policy if exists maps_delete on public.maps;
+create policy maps_delete on public.maps
+  for delete using (public.is_dm() and campaign_id = public.my_campaign());
+
+-- quest: le legge tutto il gruppo, le scrive il DM. Stessa forma dei manuali,
+-- perché è la stessa regola — il tavolo consulta, il DM decide cosa c'è.
+--
+-- Nessuna eccezione alla `set_own_initiative`: una quest non è una casella che
+-- il giocatore spunta al proprio posto, è il racconto di cosa è successo, e due
+-- persone che lo riscrivono a vicenda è esattamente ciò che non deve succedere.
+drop policy if exists quests_select on public.quests;
+create policy quests_select on public.quests
+  for select using (campaign_id = public.my_campaign());
+
+drop policy if exists quests_insert on public.quests;
+create policy quests_insert on public.quests
+  for insert with check (public.is_dm() and campaign_id = public.my_campaign());
+
+drop policy if exists quests_update on public.quests;
+create policy quests_update on public.quests
+  for update using (public.is_dm() and campaign_id = public.my_campaign())
+  with check (public.is_dm() and campaign_id = public.my_campaign());
+
+drop policy if exists quests_delete on public.quests;
+create policy quests_delete on public.quests
+  for delete using (public.is_dm() and campaign_id = public.my_campaign());
+
 -- ---------------------------------------------------------------------------
 -- Storage: bucket privato per i PDF
 -- ---------------------------------------------------------------------------
@@ -814,6 +913,50 @@ create policy ritratti_write on storage.objects
 -- 1 GB di piano free — il codice per cancellare costa più dello spazio che
 -- recupera. Se un giorno lo storage si stringe, si svuota a mano dalla dashboard.
 
+-- Mappe della campagna. **Pubblico**, come i ritratti e per lo stesso motivo:
+-- l'immagine sta in una pagina che il realtime fa rileggere a ogni quest che
+-- cambia, e un URL firmato è diverso a ogni render — il telefono di ogni
+-- giocatore riscaricherebbe la mappa intera ogni volta. Il percorso sono due
+-- uuid, `<uuid>/<uuid>.webp`: non si indovina.
+--
+-- Il prezzo sta scritto qui perché non lo si scopra dopo: **nascondere una mappa
+-- la toglie dal diario, non dal web.** Chi ha già l'indirizzo continua ad
+-- aprirla. La mappa che il party non deve vedere non si carica.
+--
+-- 5 MB per file: il browser porta il lato lungo a 2560px e converte in webp
+-- prima di caricare (src/components/mappe.tsx), quindi una mappa vera sta in
+-- poche centinaia di KB. Sopra quella soglia c'è un errore, non una mappa
+-- grande.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('mappe', 'mappe', true, 5242880, array['image/webp'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Nessuna politica di lettura, come per i ritratti: un bucket pubblico si serve
+-- da /storage/v1/object/public/... senza passare dalla RLS.
+
+drop policy if exists mappe_write on storage.objects;
+create policy mappe_write on storage.objects
+  for insert with check (bucket_id = 'mappe' and public.is_dm());
+
+-- Ristretta alla campagna come `manuali_remove`, e con lo stesso vincolo
+-- sull'ordine: `eliminaMappa` cancella prima il file e poi la riga, perché è la
+-- riga in `maps` a dire di quale tavolo è quel file. Invertire l'ordine
+-- lascerebbe l'`exists` senza niente da trovare, e il file nel bucket per
+-- sempre.
+drop policy if exists mappe_remove on storage.objects;
+create policy mappe_remove on storage.objects
+  for delete using (
+    bucket_id = 'mappe' and public.is_dm()
+    and exists (
+      select 1 from public.maps m
+      where m.storage_path = storage.objects.name
+        and m.campaign_id = public.my_campaign()
+    )
+  );
+
 -- ---------------------------------------------------------------------------
 -- Trigger
 -- ---------------------------------------------------------------------------
@@ -831,6 +974,13 @@ $$;
 drop trigger if exists characters_touch on public.characters;
 create trigger characters_touch
   before update on public.characters
+  for each row execute function public.touch_updated_at();
+
+-- `updated_at` su una quest non è contabilità: è la data che il diario mostra
+-- accanto a quelle chiuse, cioè **quando è finita**, non quando è cominciata.
+drop trigger if exists quests_touch on public.quests;
+create trigger quests_touch
+  before update on public.quests
   for each row execute function public.touch_updated_at();
 
 -- Chi viene invitato dalla dashboard entra nel gruppo come giocatore.
@@ -867,7 +1017,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['characters', 'session_notes', 'encounters'] loop
+  foreach t in array array['characters', 'session_notes', 'encounters', 'quests', 'maps'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
