@@ -61,7 +61,17 @@ Riempi `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` da **Project
 
 Non serve la password del database: quella vale solo per `psql` o la CLI. La chiave `service_role` non va mai in questo file, bypassa la RLS.
 
-### 3. Apri la campagna
+### 3. Scheda ufficiale in PDF (facoltativa)
+
+Il download della scheda compilata disegna i valori sopra il modulo ufficiale D&D 2024,
+che è di Wizards of the Coast e non sta in questo repo. Scarica il PDF della scheda
+personaggio 2024 e salvalo come `public/scheda-ufficiale.pdf` (è già in `.gitignore`).
+
+In produzione, se le funzioni non vedono i file statici, caricalo dove preferisci
+(per esempio un bucket pubblico di Supabase) e metti l'indirizzo in `SCHEDA_UFFICIALE_URL`.
+Senza il PDF l'app funziona lo stesso: manca solo quel download.
+
+### 4. Apri la campagna
 
 Entra e apri la tua campagna dalla schermata che compare: chi la crea ne è il DM.
 Il codice d'invito appare poi nell'intestazione del Party — chi ce l'ha entra come
@@ -71,7 +81,7 @@ Per far provare il software a un altro DM basta creargli un account (punto 1.4):
 apre la sua campagna e non vede niente di questa, né schede né PNG né manuali.
 Una persona sta in una campagna sola.
 
-### 4. Vai
+### 5. Vai
 
 ```bash
 pnpm install

@@ -43,3 +43,6 @@ next-env.d.ts
 
 # scheda compilata generata da `pnpm anteprima-scheda`
 scheda-compilata.pdf
+
+# modulo ufficiale D&D 2024: non è redistribuibile, ognuno usa il suo (vedi README)
+/public/scheda-ufficiale.pdf
